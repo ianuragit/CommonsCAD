@@ -206,3 +206,24 @@ with tempfile.TemporaryDirectory() as folder:
         assert sorted(horizontal) == [(0, 40), (60, 100)], horizontal
         assert sorted(vertical) == ([] if name == "section" else [(0, 5), (25, 50)]), vertical
     print("Section, cross and continuous PAT strokes clipped at bore edges")
+
+with tempfile.TemporaryDirectory() as folder:
+    source = Path(folder) / "unsupported.dxf"
+    target = source.with_suffix(".cad2d")
+    doc = ezdxf.new("R2013", units=4)
+    model = doc.modelspace()
+    model.add_line((0, 0), (0, 10))
+    hatch = model.add_hatch()
+    hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 2)], is_closed=True)
+    leader = model.add_leader([(1, 0), (4, 3), (8, 3)])
+    doc.saveas(source)
+    for args in (["validate", source], ["convert", source, target]):
+        refused = subprocess.run([cli, *args], capture_output=True)
+        assert refused.returncode == 1 and not target.exists()
+        report = json.loads(refused.stdout)
+        assert report["error"]["code"] == "UNSUPPORTED_ENTITY"
+        details = report["error"]["details"]
+        assert details["counts"] == {"HATCH": 1, "LEADER": 1}
+        assert details["unsupportedRecords"] == 2 and details["imported"] == 0
+        assert [r["handle"] for r in details["examples"]] == [hatch.dxf.handle, leader.dxf.handle]
+    print("Unsupported DXF record counts and source handles verified")

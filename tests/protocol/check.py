@@ -808,3 +808,27 @@ with tempfile.TemporaryDirectory() as folder:
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
     assert list(Path(folder).iterdir()) == [source]
+
+# Insert every editable schematic template through the public registry.
+with subprocess.Popen([cli, "serve", "--stdio", *grant],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    symbols = [item for uri, item in catalogue.items() if uri.startswith("cadapp://symbols/")]
+    assert len(symbols) == 8
+    commands = []
+    for i, symbol in enumerate(symbols):
+        commands.extend([symbol, step("draw.block", name=symbol["args"]["name"],
+                                       position=[50*i, 20], angle=0, scale=1)])
+    batch = dict(api=1, doc="d1", baseRev=0, requestId="symbols", commands=commands)
+    assert rpc("cad_batch", dict(batch, mode="preview"))["result"]["rev"] == 0
+    result = rpc("cad_batch", dict(batch, mode="commit"))["result"]
+    assert result["ok"] and result["rev"] == 1, result
+    for i, symbol in enumerate(symbols):
+        query = dict(api=1, doc="d1", query="entities", ids=[f"e{i+1}"], fields=["name","parts"])
+        item = rpc("cad_query", query)["result"]["data"]["items"][0]
+        args = symbol["args"]
+        assert item["name"] == args["name"]
+        assert len(item["parts"]) == len(args["members"]) + len(args.get("attributes", []))
+        for field in args.get("attributes", []):
+            assert any(part.get("text") == field["value"] for part in item["parts"])
+    proc.stdin.close()
+    assert proc.wait(timeout=5) == 0

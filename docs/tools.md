@@ -110,7 +110,7 @@ Use **Edit hatch** to change an existing fill without breaking its references. B
 
 ### Symbols and instance labels
 
-Open Draw → Symbol library with Ctrl+Shift+B or choose `block.define` in Commands. The Symbol library offers an earth ground, a 900 mm door swing, a 10 mm across-flats hex head and an editable 150 × 30 mm drawing title. Selecting a template fills the fields and shows a preview. Change the name before applying if you want to keep an existing definition. Use `draw.block` to insert it, setting position, scale and rotation. These examples are schematic and carry no manufacturing or standards certification.
+Open Draw → Symbol library with Ctrl+Shift+B or choose `block.define` in Commands. The Symbol library offers an earth ground, a 900 mm door swing, a 10 mm across-flats hex head and an editable 150 × 30 mm drawing title. Four additional schematic blocks represent surface finish, fillet weld, a datum marker and a parallelism frame. Set the roughness, weld size and length, datum identifiers or tolerance using instance attributes. Their insertion points are the surface contact, arrow tip, datum contact and left edge of the frame respectively. Selecting a template fills the fields and shows a preview. Change the name before applying if you want to keep an existing definition. Use `draw.block` to insert it, setting position, scale and rotation. These examples are schematic and carry no manufacturing or standards certification.
 
 Each definition can have up to 32 named text attributes. The title template uses Title, Number, Scale and Revision. Select an insertion, choose `modify.attribute` and set a tag and value. Reset removes an override so the instance follows the definition again. Removing a tag that still has overrides fails. Reset those values first. Exploding a block turns its current labels into independent text. Keep the native drawing for editable attributes. The DXF writer rejects attributed definitions.
 
@@ -155,3 +155,11 @@ The example produces a 5 by 10 mm grid. The hatch angle rotates the grid in radi
 ## Linked sketch inspection
 
 A line can use a formula for its angle. Set a named parameter such as Slope to `-45 deg`. Select the line and use Expression driver with kind angle and expression `Slope * 2`. A 40 mm line starting at the origin now ends at [0, -40]. Mixing lengths and angles in a sum or supplying a bare scalar as an angle fails validation. Direct numeric drivers still use radians.
+
+Select a point, line, circle or arc and use View → Inspect linked sketch. The Automation panel lists the root and members, independent driver and relation counts, and remaining degrees of freedom. The calculation applies to the directed components described in [architecture](architecture.md). In the API call `cad_query` with query `component` and one seed in `ids`.
+
+## Canvas controls
+
+Focus Model space and use the arrow keys to pan in 48-pixel steps or + and − to zoom about the center. Wheel zoom keeps the point under the cursor fixed. Trackpads that deliver pixel scrolling pan in both directions. A native pinch zooms about its reported position. Use Previous view to undo a navigation gesture without changing drawing history. The Enter and Cancel buttons beside the command field offer the same operations as Return and Escape. Accessible clients can use Submit command input and Cancel active tool.
+
+View → Appearance offers a platform theme preference and a separate light, dark or custom canvas color. Platform support for theme overrides varies. True lineweights scales the layer width in millimetres by the current pixels per millimetre, bounded to 1–4,096 logical pixels. The display uses a contrasting foreground when layer and background lightness are close. Canvas preferences apply to this tab and become defaults for future drawings. Plotted colors and paper widths are independent of these settings.

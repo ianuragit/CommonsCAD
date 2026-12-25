@@ -11,6 +11,12 @@ const QMap<QByteArray, QList<double>> patterns{{"continuous", {}},
                                                {"center", {30, -5, 5, -5}},
                                                {"phantom", {30, -5, 5, -5, 5, -5}},
                                                {"dotted", {0, -3}}};
+bool supportedRecord(QByteArrayView type) {
+    return type == "RAY" || type == "XLINE" || type == "LINE" || type == "POINT" ||
+           type == "CIRCLE" || type == "ARC" || type == "LWPOLYLINE" || type == "ELLIPSE" ||
+           type == "POLYLINE" || type == "SPLINE" || type == "TEXT" || type == "MTEXT" ||
+           type == "INSERT";
+}
 struct Reader {
     QByteArrayView input;
     int code = -1;
@@ -104,12 +110,7 @@ struct Reader {
     }
     Obj entity(double factor, Obj &layers) {
         auto type = value;
-        require(type == "RAY" || type == "XLINE" || type == "LINE" || type == "POINT" ||
-                    type == "CIRCLE" || type == "ARC" || type == "LWPOLYLINE" ||
-                    type == "ELLIPSE" || type == "POLYLINE" || type == "SPLINE" || type == "TEXT" ||
-                    type == "MTEXT" || type == "INSERT",
-                QString::fromLatin1(type.first(std::min<qsizetype>(type.size(), 32))),
-                "UNSUPPORTED_ENTITY");
+        require(supportedRecord(type), "DXF entity type", "UNSUPPORTED_ENTITY");
         next();
         QMap<int, double> tags;
         QString layer = "0";
@@ -316,6 +317,63 @@ struct Reader {
     }
 };
 } // namespace
+// After a rejected import, report unsupported record kinds without interpreting
+// their contents. Only fixed names and short hexadecimal handles leave the reader.
+Obj dxfUnsupported(const QByteArray &source) {
+    Reader r{source, -1, {}};
+    Obj counts;
+    Arr samples;
+    int total = 0;
+    try {
+        r.next();
+        while (r.code == 0 && r.value == "SECTION") {
+            r.next();
+            require(r.code == 2, "DXF section");
+            auto section = r.value;
+            r.next();
+            while (r.code || r.value != "ENDSEC") {
+                if (r.code || (section != "ENTITIES" && section != "BLOCKS") ||
+                    supportedRecord(r.value) || r.value == "VERTEX" || r.value == "SEQEND" ||
+                    r.value == "BLOCK" || r.value == "ENDBLK") {
+                    r.next();
+                    continue;
+                }
+                QByteArrayView type = "OTHER";
+                for (QByteArrayView name :
+                     {"DIMENSION", "LEADER", "MULTILEADER", "HATCH", "ATTRIB", "ATTDEF", "SOLID",
+                      "TRACE", "3DFACE", "3DSOLID", "VIEWPORT", "IMAGE", "WIPEOUT", "REGION",
+                      "MESH", "ACAD_PROXY_ENTITY"})
+                    if (r.value == name)
+                        type = name;
+                QString key = QString::fromLatin1(type);
+                counts[key] = counts.value(key).toInt() + 1;
+                ++total;
+                Obj example{{"record", key}, {"section", QString::fromLatin1(section)}};
+                r.next();
+                while (r.code) {
+                    if (r.code == 5 && !r.value.empty() && r.value.size() <= 16 &&
+                        std::all_of(r.value.begin(), r.value.end(), [](unsigned char c) {
+                            return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') ||
+                                   (c >= 'a' && c <= 'f');
+                        }))
+                        example["handle"] = QString::fromLatin1(r.value).toUpper();
+                    r.next();
+                }
+                if (samples.size() < 8)
+                    samples.append(example);
+            }
+            r.next();
+        }
+        if (r.code || r.value != "EOF" || !r.input.trimmed().empty())
+            return {};
+    } catch (Failure) {
+        return {};
+    }
+    if (!total)
+        return {};
+    return {
+        {"unsupportedRecords", total}, {"counts", counts}, {"examples", samples}, {"imported", 0}};
+}
 Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
     Reader r{source, -1, {}};
     r.next();

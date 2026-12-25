@@ -174,7 +174,19 @@ Obj readDrawing(DocumentService &target, const QString &source, FileRevision *tr
                     "text placement and color mapping. Layouts and metadata excluded.";
             return result;
         } catch (Failure reason) {
-            return error(reason);
+            auto result = error(reason);
+            if (reason.code == "UNSUPPORTED_ENTITY") {
+                auto rejected = dxfUnsupported(bytes);
+                if (!rejected.empty()) {
+                    auto failure = result["error"].toObject();
+                    failure["details"] = rejected;
+                    failure["remedy"] = "No records imported. Review the listed handles in the "
+                                        "source drawing and export a supported planar copy.";
+                    result["error"] = failure;
+                    result["untrusted"] = Arr{"error.details"};
+                }
+            }
+            return result;
         }
     }
     auto result = target.load(QJsonDocument::fromJson(bytes).object());

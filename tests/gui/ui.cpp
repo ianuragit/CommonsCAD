@@ -98,6 +98,24 @@ class Ui : public QObject {
         auto guide = QAccessible::queryAccessibleInterface(help)->textInterface();
         QVERIFY(guide);
         QCOMPARE(guide->text(0, guide->characterCount()), cad::guide());
+        auto enter = w.findChild<QPushButton *>("command.enter");
+        auto cancel = w.findChild<QPushButton *>("command.cancel");
+        QVERIFY(enter && cancel);
+        auto press = [&](QPushButton *button) {
+            auto action = QAccessible::queryAccessibleInterface(button)->actionInterface();
+            QVERIFY(action);
+            action->doAction(QAccessibleActionInterface::pressAction());
+        };
+        input->setText("REC");
+        press(enter);
+        QTRY_VERIFY(input->text().isEmpty());
+        input->setText("0,0");
+        press(enter);
+        QTRY_VERIFY(input->text().isEmpty());
+        input->setText("100,50");
+        press(cancel);
+        QTRY_VERIFY(input->text().isEmpty());
+        QCOMPARE(list->count(), 0);
         auto command = QAccessible::queryAccessibleInterface(input);
         QCOMPARE(command->role(), QAccessible::EditableText);
         QVERIFY(command->editableTextInterface());
@@ -108,12 +126,79 @@ class Ui : public QObject {
         QCOMPARE(list->count(), 1);
         list->setCurrentRow(0);
         QTRY_VERIFY(props->toPlainText().contains("e1"));
+        auto sketch = w.findChild<QAction *>("inspect.component");
+        QVERIFY(sketch);
+        sketch->trigger();
+        QVERIFY(help->toPlainText().contains("4 degrees of freedom"));
+        QVERIFY(help->toPlainText().contains("Root e1"));
         w.findChild<QAction *>("inspect.topology")->trigger();
         QVERIFY(help->toPlainText().contains("open"));
         QVERIFY(help->toPlainText().contains("2 free ends"));
         auto contents = QAccessible::queryAccessibleInterface(help)->textInterface();
         QVERIFY(contents);
         QVERIFY(contents->text(0, contents->characterCount()).contains("e1"));
+    }
+    void trackpadNavigation() {
+        using namespace cad;
+        DocumentService service;
+        Canvas c(service);
+        c.changed = [] {};
+        c.resize(640, 480);
+        auto initial = c.state();
+        auto center = [&] { return point(c.state()["center"]); };
+        QPointF pos(400, 200);
+        auto scroll = [&](Qt::ScrollPhase phase, QPoint delta) {
+            QWheelEvent event(pos, pos, delta, {}, Qt::NoButton, Qt::NoModifier, phase, false);
+            QApplication::sendEvent(&c, &event);
+            QVERIFY(event.isAccepted());
+        };
+        scroll(Qt::ScrollBegin, {});
+        scroll(Qt::ScrollUpdate, {12, 4});
+        scroll(Qt::ScrollUpdate, {8, 12});
+        scroll(Qt::ScrollEnd, {});
+        QCOMPARE(center().x, 35.);
+        QCOMPARE(center().y, 34.);
+        QCOMPARE(c.state()["pixelsPerMm"], initial["pixelsPerMm"]);
+        auto gesture = [&](Qt::NativeGestureType type, double factor) {
+            QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), 2, pos, pos,
+                                      pos, factor, {});
+            QApplication::sendEvent(&c, &event);
+            QVERIFY(event.isAccepted());
+        };
+        gesture(Qt::BeginNativeGesture, 0);
+        gesture(Qt::ZoomNativeGesture, .25);
+        gesture(Qt::ZoomNativeGesture, .2);
+        gesture(Qt::EndNativeGesture, 0);
+        QCOMPARE(c.state()["pixelsPerMm"].toDouble(), 6.);
+        QCOMPARE(center().x + 80. / 6, 55.);
+        QCOMPARE(center().y + 40. / 6, 44.);
+        c.previousView();
+        QCOMPARE(center().x, 35.);
+        c.previousView();
+        QCOMPARE(c.state()["center"], initial["center"]);
+        QTest::keyClick(&c, Qt::Key_Right);
+        QCOMPARE(center().x, 52.);
+        QTest::keyClick(&c, Qt::Key_Plus);
+        QCOMPARE(c.state()["pixelsPerMm"].toDouble(), 4.8);
+        QTest::keyClick(&c, Qt::Key_Minus);
+        QCOMPARE(c.state()["pixelsPerMm"].toDouble(), 4.);
+        QCOMPARE(service.model().revision(), 0);
+        Window w;
+        auto canvas = static_cast<Canvas *>(w.findChild<QWidget *>("canvas"));
+        w.findChild<QAction *>("view.light")->trigger();
+        QVERIFY(canvas->background.lightness() > 200);
+        w.findChild<QAction *>("view.weights")->trigger();
+        QVERIFY(canvas->state()["trueLineweights"].toBool());
+        Layer layer;
+        layer.lineweight = .5;
+        ScreenStyle light{canvas->background, 12};
+        auto pen = layerPen(layer, 0, false, light);
+        QCOMPARE(pen.color(), QColor(Qt::black));
+        QCOMPARE(pen.widthF(), 6.);
+        QCOMPARE(layerPen(layer, 2, false, light), layerPen(layer, 2, false));
+        w.findChild<QAction *>("view.dark")->trigger();
+        QCOMPARE(canvas->state()["canvasColor"].toString(), QString("#14202c"));
+        QVERIFY(!w.isWindowModified());
     }
     void viewportHistory() {
         cad::Window w;
@@ -669,7 +754,7 @@ class Ui : public QObject {
                 QVERIFY(!preview->isHidden());
                 QVERIFY(!preview->pixmap().isNull());
             }
-            QCOMPARE(box->count(), 5);
+            QCOMPARE(box->count(), 9);
             QCOMPARE(dialog->findChild<QLineEdit *>("palette.name")->text(), "Drawing title");
             dialog->reject();
         });

@@ -1742,3 +1742,60 @@ TEST_CASE("custom continuous PAT is bounded, validated, transformed and serializ
     args["pattern"] = "solid";
     CHECK_THROWS_AS(construct("draw.hatch", args), Failure);
 }
+
+TEST_CASE("joining major and minor arcs preserves the circular boundary and signed traversal") {
+    const auto pi = std::numbers::pi;
+    Entity major{1, Arc{{2, -3}, 8, pi / 4, 1.5 * pi}};
+    Entity minor{2, Arc{{2, -3}, 8, -pi / 4, .5 * pi}};
+    auto path = std::get<Polyline>(corner(major, minor, "modify.join", {}).copies.at(0).shape);
+    REQUIRE(path.closed);
+    REQUIRE(path.count() == 2);
+    CHECK(std::abs(path.length() - 16 * pi) < 1e-10);
+    for (size_t i = 0; i < 2; ++i) {
+        auto arc = path.curve(i);
+        CHECK((arc.center - Point{2, -3}).norm() < 1e-10);
+        CHECK(std::abs(arc.radius - 8) < 1e-10);
+        CHECK(std::abs(arc.sweep - (i ? .5 : 1.5) * pi) < 1e-10);
+    }
+    // Only the starts meet. The major arc must reverse without changing its locus.
+    auto start = std::get<Arc>(major.shape).start();
+    Entity open{3, Polyline{{start, start + Point{5, 0}, start + Point{7, 2}}, {0, -.25}, false}};
+    auto joined = std::get<Polyline>(corner(major, open, "modify.join", {}).copies.at(0).shape);
+    REQUIRE_FALSE(joined.closed);
+    REQUIRE(joined.count() == 3);
+    CHECK(joined.bulge(0) < -1);
+    CHECK(joined.bulge(1) == 0);
+    CHECK(joined.bulge(2) == -.25);
+    CHECK((joined.curve(0).center - Point{2, -3}).norm() < 1e-10);
+    CHECK(std::abs(joined.length() - 12 * pi - std::get<Polyline>(open.shape).length()) < 1e-10);
+}
+
+TEST_CASE("unsupported DXF entities give bounded handle diagnostics without importing a prefix") {
+    QTemporaryDir folder;
+    auto path = folder.filePath("unsupported.dxf");
+    QFile file(path);
+    REQUIRE(file.open(QIODevice::WriteOnly));
+    file.write("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1027\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n"
+               "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n1\n21\n2\n"
+               "0\nHATCH\n5\n3ab\n0\nUNTRUSTED\n5\nUNTRUSTED\n");
+    for (int i = 0; i < 10; ++i)
+        file.write("0\nLEADER\n5\n" + QByteArray::number(i + 100, 16) + "\n");
+    file.write("0\nENDSEC\n0\nEOF\n");
+    file.close();
+    DocumentService service;
+    auto before = service.native();
+    auto reply = readDrawing(service, path);
+    auto failure = reply["error"].toObject();
+    REQUIRE(failure["code"] == "UNSUPPORTED_ENTITY");
+    auto details = failure["details"].toObject();
+    CHECK(details["unsupportedRecords"] == 12);
+    CHECK(details["counts"].toObject()["LEADER"] == 10);
+    CHECK(details["counts"].toObject()["OTHER"] == 1);
+    CHECK(details["imported"] == 0);
+    auto examples = details["examples"].toArray();
+    REQUIRE(examples.size() == 8);
+    CHECK(examples[0].toObject()["handle"] == "3AB");
+    CHECK_FALSE(examples[1].toObject().contains("handle"));
+    CHECK_FALSE(compact(reply).contains("UNTRUSTED"));
+    CHECK(service.native() == before);
+}

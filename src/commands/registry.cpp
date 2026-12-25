@@ -200,7 +200,8 @@ static Obj buildCommands() {
           {"side", "left"}});
     form(
         "block.define", "Define or edit block",
-        "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a "
+        "Choose a symbol template or read a resource under cadapp://symbols/ such as finish, "
+        "filletWeld, datum, parallelism or title. Supply a "
         "base point and 1–128 native geometric members without layer or ID. Nested blocks "
         "must exist. Optional attributes declare tag, default value, position, height and rotation "
         "in radians. Replacing the definition updates all instances. Query blocks for definitions.",
@@ -1126,7 +1127,8 @@ static Obj buildResources() {
             {"file.close", "Close drawing (Ctrl+W)"},
             {"file.closeAll", "Close all drawings (Ctrl+Shift+W)"},
             {"help.context", "F1"},
-            {"canvas", "Model space"},
+            {"canvas",
+             "Focus Model space. Arrows pan and +/- zoom. Two-finger scroll pans, pinch zooms."},
             {"command.input", "Ctrl+L"},
             {"entities.list", "Entities"},
             {"properties", "Exact geometry"},
@@ -1154,9 +1156,16 @@ static Obj buildResources() {
     map["selection.group"] = "Edit > Select group";
     map["view.recall"] = "View > Recall named view";
     map["view.zoomWindow"] = "Ctrl+2";
+
+    map["command.enter"] = "Submit command input or press Enter";
+    map["command.cancel"] = "Cancel active tool or press Esc";
+    map["view.weights"] = "View > Appearance > True lineweights";
+    map["view.background"] = "View > Appearance > Canvas color";
     map["view.previous"] = "Ctrl+3";
     map["view.construction"] = "View > Show construction geometry";
     map["view.coordinates"] = "Local coordinates and scale";
+    map["inspect.component"] =
+        "View > Inspect linked sketch. Select one point, line, circle or arc.";
     map["inspect.measure"] = "DI";
     map["file.print"] = "Ctrl+P";
     map["file.export"] = "Ctrl+Shift+P";

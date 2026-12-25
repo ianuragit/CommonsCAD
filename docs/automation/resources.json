@@ -2540,7 +2540,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
+    "instructions": "Choose a symbol template or read a resource under cadapp://symbols/ such as finish, filletWeld, datum, parallelism or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
     "name": "block.define",
     "native": false,
     "outputSchema": {
@@ -14072,7 +14072,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
+        "instructions": "Choose a symbol template or read a resource under cadapp://symbols/ such as finish, filletWeld, datum, parallelism or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
         "name": "block.define",
         "native": false,
         "outputSchema": {
@@ -23436,6 +23436,85 @@
       }
     }
   },
+  "cadapp://symbols/datum": {
+    "args": {
+      "attributes": [
+        {
+          "height": 4,
+          "position": [
+            -1.6,
+            13
+          ],
+          "rotation": 0,
+          "tag": "Datum",
+          "value": "A"
+        }
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "end": [
+            3,
+            0
+          ],
+          "start": [
+            -3,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            0,
+            4
+          ],
+          "start": [
+            -3,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            0,
+            4
+          ],
+          "start": [
+            3,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            0,
+            10
+          ],
+          "start": [
+            0,
+            4
+          ],
+          "type": "line"
+        },
+        {
+          "max": [
+            5,
+            20
+          ],
+          "min": [
+            -5,
+            10
+          ],
+          "type": "rectangle"
+        }
+      ],
+      "name": "Datum marker"
+    },
+    "command": "block.define"
+  },
   "cadapp://symbols/door": {
     "args": {
       "base": [
@@ -23499,6 +23578,174 @@
         }
       ],
       "name": "Door 900"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/filletWeld": {
+    "args": {
+      "attributes": [
+        {
+          "height": 3,
+          "position": [
+            14,
+            5
+          ],
+          "rotation": 0,
+          "tag": "Size",
+          "value": "a4"
+        },
+        {
+          "height": 3,
+          "position": [
+            31,
+            5
+          ],
+          "rotation": 0,
+          "tag": "Length",
+          "value": "40"
+        }
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "end": [
+            10,
+            10
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            1.2,
+            3
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            3,
+            1.2
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            44,
+            10
+          ],
+          "start": [
+            10,
+            10
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            22,
+            4
+          ],
+          "start": [
+            22,
+            10
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            28,
+            10
+          ],
+          "start": [
+            22,
+            4
+          ],
+          "type": "line"
+        }
+      ],
+      "name": "Fillet weld"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/finish": {
+    "args": {
+      "attributes": [
+        {
+          "height": 3,
+          "position": [
+            7,
+            11
+          ],
+          "rotation": 0,
+          "tag": "Roughness",
+          "value": "Ra 1.6"
+        }
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "end": [
+            0,
+            0
+          ],
+          "start": [
+            -3,
+            5
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            6,
+            10
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            24,
+            10
+          ],
+          "start": [
+            6,
+            10
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            3,
+            5
+          ],
+          "start": [
+            -3,
+            5
+          ],
+          "type": "line"
+        }
+      ],
+      "name": "Surface finish"
     },
     "command": "block.define"
   },
@@ -23606,6 +23853,95 @@
         }
       ],
       "name": "Hex head 10 AF"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/parallelism": {
+    "args": {
+      "attributes": [
+        {
+          "height": 3,
+          "position": [
+            13,
+            -1.5
+          ],
+          "rotation": 0,
+          "tag": "Tolerance",
+          "value": "0.05"
+        },
+        {
+          "height": 3,
+          "position": [
+            33,
+            -1.5
+          ],
+          "rotation": 0,
+          "tag": "Datum",
+          "value": "A"
+        }
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "max": [
+            40,
+            5
+          ],
+          "min": [
+            0,
+            -5
+          ],
+          "type": "rectangle"
+        },
+        {
+          "end": [
+            10,
+            5
+          ],
+          "start": [
+            10,
+            -5
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            30,
+            5
+          ],
+          "start": [
+            30,
+            -5
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            6,
+            3
+          ],
+          "start": [
+            2,
+            -3
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            8,
+            3
+          ],
+          "start": [
+            4,
+            -3
+          ],
+          "type": "line"
+        }
+      ],
+      "name": "Parallelism frame"
     },
     "command": "block.define"
   },
@@ -23727,7 +24063,9 @@
     "block.duplicate": "Tools > Duplicate definition",
     "block.remove": "Tools > Remove unused block",
     "block.rename": "Tools > Rename block",
-    "canvas": "Model space",
+    "canvas": "Focus Model space. Arrows pan and +/- zoom. Two-finger scroll pans, pinch zooms.",
+    "command.cancel": "Cancel active tool or press Esc",
+    "command.enter": "Submit command input or press Enter",
     "command.input": "Ctrl+L",
     "connection.activity": "Review local activity",
     "connection.clear": "Clear local activity",
@@ -23794,6 +24132,7 @@
     "group.set": "Tools > Group or ungroup",
     "guide.browse": "Help > Local command and workflow reference",
     "help.context": "F1",
+    "inspect.component": "View > Inspect linked sketch. Select one point, line, circle or arc.",
     "inspect.measure": "DI",
     "inspect.topology": "Check selected contours, Ctrl+Shift+J",
     "layer.isolate": "Tools > Isolate or restore layers",
@@ -23854,6 +24193,7 @@
     "style.define": "Tools > Save annotation style",
     "ucs.activate": "Tools > Activate local coordinates",
     "ucs.define": "Tools > Define local coordinates",
+    "view.background": "View > Appearance > Canvas color",
     "view.constraints": "Show sketch constraints",
     "view.construction": "View > Show construction geometry",
     "view.coordinates": "Local coordinates and scale",
@@ -23862,6 +24202,7 @@
     "view.fitSelection": "Ctrl+1",
     "view.previous": "Ctrl+3",
     "view.recall": "View > Recall named view",
+    "view.weights": "View > Appearance > True lineweights",
     "view.zoomWindow": "Ctrl+2",
     "workflow.show": "Automation & integration > Example workflow"
   },

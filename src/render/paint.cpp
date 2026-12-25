@@ -6,12 +6,16 @@
 #include <QPaintEngine>
 #include <QPainterPath>
 namespace cad {
-QPen layerPen(const Layer &layer, double paperScale, bool mono) {
+QPen layerPen(const Layer &layer, double paperScale, bool mono, const ScreenStyle &style) {
     QColor ink(QString::fromStdString(layer.color));
     if (mono || (paperScale && layer.color == "#e6f3ff"))
         ink = Qt::black;
+    if (!paperScale && std::abs(ink.lightness() - style.background.lightness()) < 45)
+        ink = style.background.lightness() >= 145 ? Qt::black : Qt::white;
     ink.setAlphaF(float(layer.opacity));
     QPen pen(ink, paperScale ? layer.lineweight * paperScale : std::max(1., layer.lineweight * 4));
+    if (!paperScale && style.pixelsPerMm)
+        pen.setWidthF(std::clamp(layer.lineweight * style.pixelsPerMm, 1., 4096.));
     if (layer.pattern == "dashed" || layer.pattern == "hidden")
         pen.setStyle(Qt::DashLine);
     if (layer.pattern == "center")
@@ -23,7 +27,7 @@ QPen layerPen(const Layer &layer, double paperScale, bool mono) {
     return pen;
 }
 void paintEntity(QPainter &p, const Document &model, const Entity &e, double scale, QPointF origin,
-                 bool active, double paperScale, bool mono) {
+                 bool active, double paperScale, bool mono, const ScreenStyle &style) {
     auto screen = [&](Point v) { return origin + QPointF(scale * v.x, -scale * v.y); };
     auto drawArc = [&](const Arc &arc) {
         auto r = scale * arc.radius;
@@ -36,13 +40,16 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
             for (auto &shape : b->resolved->parts) {
                 p.save();
                 paintEntity(p, model, Entity{e.id, shape, e.layer}, scale, origin, active,
-                            paperScale, mono);
+                            paperScale, mono, style);
                 p.restore();
             }
         return;
     }
-    auto pen = layerPen(model.layers().at(e.layer), paperScale, mono);
-    p.setPen(active ? QPen(QColor("#ffbf57"), 2, Qt::DashLine) : pen);
+    auto pen = layerPen(model.layers().at(e.layer), paperScale, mono, style);
+    p.setPen(active
+                 ? QPen(style.background.lightness() >= 145 ? QColor("#984900") : QColor("#ffbf57"),
+                        2, Qt::DashLine)
+                 : pen);
     if (auto mark = std::get_if<Annotation>(&e.shape)) {
         auto text = QString::fromStdString(mark->text);
         QPointF position = screen(mark->position);
@@ -261,7 +268,7 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
             auto box =
                 metrics.boundingRect(line).translated(at).adjusted(-scale, -scale, scale, scale);
             if (mark->mask)
-                p.fillRect(box, paperScale ? Qt::white : QColor("#13202d"));
+                p.fillRect(box, paperScale ? Qt::white : style.background);
             if (mark->symbol == "datum" || mark->symbol == "frame")
                 p.drawRect(box);
             p.drawText(at, line);

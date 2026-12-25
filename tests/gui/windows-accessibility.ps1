@@ -97,6 +97,29 @@ try {
     if ($session.doc -ne 'd1' -or $session.rev -ne 0 -or -not $session.data.inspect -or $session.data.edit) {
         throw 'Inspection scope or active drawing mismatch'
     }
+    # Drive the desktop through UIA while the bridge remains read-only.
+    # Verify a cancelled first corner created nothing, then inspect the live result.
+    foreach ($entry in 'REC', '0,0', 'cancel', 'REC', '0,0', '@100,50') {
+        if ($entry -eq 'cancel') {
+            Invoke-DrawingButton 'Cancel active tool'
+            Start-Sleep -Milliseconds 350
+            continue
+        }
+        $pattern.SetValue($entry)
+        if ($pattern.Current.Value -ne $entry) { throw 'Command input was not accepted' }
+        Invoke-DrawingButton 'Submit command input'
+        for ($attempt = 0; $attempt -lt 60 -and $pattern.Current.Value; $attempt++) {
+            Start-Sleep -Milliseconds 75
+        }
+        if ($pattern.Current.Value) { throw 'Command input was not submitted' }
+    }
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"cad_query","arguments":{"doc":"d1","api":1,"query":"entities","ids":["e1"]}}}')
+    $view = (Read-DrawingReply 10).structuredContent
+    $shape = $view.data.items[0]
+    if ($view.rev -ne 1 -or $shape.type -ne 'rectangle' -or $shape.min[0] -ne 0 -or
+            $shape.min[1] -ne 0 -or $shape.max[0] -ne 100 -or $shape.max[1] -ne 50) {
+        throw 'UI Automation rectangle differs from live MCP geometry'
+    }
     Invoke-DrawingButton 'Stop automation'
     for ($attempt = 0; $attempt -lt 50; $attempt++) {
         if ($null -eq $window.FindFirst($scope, $match)) { break }

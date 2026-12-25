@@ -50,7 +50,20 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     line->setAccessibleName(tr("Command or numeric input"));
     line->setPlaceholderText(
         tr("P Point   L Line   A Arc   C Circle   REC Rectangle   Esc Cancel"));
-    column->addWidget(line);
+    auto inputRow = new QHBoxLayout;
+    inputRow->setSpacing(4);
+    inputRow->addWidget(line, 1);
+    auto confirmInput = new QPushButton(tr("Enter"));
+    confirmInput->setObjectName("command.enter");
+    confirmInput->setAccessibleName(tr("Submit command input"));
+    confirmInput->setToolTip(tr("Apply command or numeric input (Enter)"));
+    inputRow->addWidget(confirmInput);
+    auto cancelInput = new QPushButton(tr("Cancel"));
+    cancelInput->setObjectName("command.cancel");
+    cancelInput->setAccessibleName(tr("Cancel active tool"));
+    cancelInput->setToolTip(tr("Discard the in-progress input and return to selection (Esc)"));
+    inputRow->addWidget(cancelInput);
+    column->addLayout(inputRow);
     setCentralWidget(area);
     auto bar = addToolBar(tr("Drafting"));
     bar->setObjectName("draft");
@@ -316,6 +329,70 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     previous->setObjectName("view.previous");
     previous->setShortcut(QKeySequence("Ctrl+3"));
     connect(previous, &QAction::triggered, canvas, &Canvas::previousView);
+    auto appearance = view->addMenu(tr("Appearance"));
+    auto theme = appearance->addMenu(tr("Application theme"));
+    auto schemes = new QActionGroup(theme);
+    for (auto [label, mode] : {std::pair{tr("Follow system"), Qt::ColorScheme::Unknown},
+                               {tr("Light"), Qt::ColorScheme::Light},
+                               {tr("Dark"), Qt::ColorScheme::Dark}}) {
+        auto item = theme->addAction(label);
+        item->setCheckable(true);
+        item->setObjectName("theme." + QString::number(int(mode)));
+        schemes->addAction(item);
+        connect(theme, &QMenu::aboutToShow, this,
+                [=] { item->setChecked(qApp->property("scheme").toInt() == int(mode)); });
+        connect(item, &QAction::triggered, this, [=] {
+            qApp->setProperty("scheme", int(mode));
+            qApp->styleHints()->setColorScheme(mode);
+            if (enableRecovery)
+                QSettings().setValue("scheme", int(mode));
+        });
+    }
+    if (enableRecovery) {
+        QSettings preferences;
+        if (!qApp->property("scheme").isValid()) {
+            int mode = std::clamp(preferences.value("scheme").toInt(), 0, 2);
+            qApp->setProperty("scheme", mode);
+            qApp->styleHints()->setColorScheme(Qt::ColorScheme(mode));
+        }
+        auto background = preferences.value("canvasColor").value<QColor>();
+        if (background.isValid())
+            canvas->background = background;
+        canvas->trueWeights = preferences.value("trueLineweights", false).toBool();
+    }
+    auto recolor = [=](QColor color) {
+        if (!color.isValid())
+            return;
+        canvas->background = color;
+        if (enableRecovery)
+            QSettings().setValue("canvasColor", color);
+        canvas->update();
+        canvas->changed();
+    };
+    auto background = appearance->addAction(tr("Canvas color…"));
+    background->setObjectName("view.background");
+    connect(background, &QAction::triggered, this, [=, this] {
+        recolor(QColorDialog::getColor(canvas->background, this, tr("Canvas color")));
+    });
+    auto paper = appearance->addAction(tr("Light canvas"));
+    paper->setObjectName("view.light");
+    connect(paper, &QAction::triggered, this, [=] { recolor(QColor("#f7f8fa")); });
+    auto slate = appearance->addAction(tr("Dark canvas"));
+    slate->setObjectName("view.dark");
+    connect(slate, &QAction::triggered, this, [=] { recolor(QColor("#14202c")); });
+    auto weights = appearance->addAction(tr("True lineweights"));
+    weights->setObjectName("view.weights");
+    weights->setCheckable(true);
+    weights->setChecked(canvas->trueWeights);
+    weights->setToolTip(
+        tr("Scale layer widths with zoom in model space. Plots retain their specified widths."));
+    connect(weights, &QAction::toggled, this, [=](bool on) {
+        canvas->trueWeights = on;
+        if (enableRecovery)
+            QSettings().setValue("trueLineweights", on);
+        canvas->update();
+        canvas->changed();
+    });
     auto construction = view->addAction(tr("Show construction geometry"));
     construction->setObjectName("view.construction");
     construction->setCheckable(true);
@@ -332,6 +409,43 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         canvas->showConstraints = on;
         canvas->update();
         canvas->changed();
+    });
+    auto component = view->addAction(tr("Inspect linked sketch"));
+    component->setObjectName("inspect.component");
+    component->setToolTip(tr("Select one sketch primitive to report its connected entities and "
+                             "remaining degrees of freedom."));
+    connect(component, &QAction::triggered, this, [=, this] {
+        dock->show();
+        dock->raise();
+        card->setFocus();
+        auto id = canvas->selected();
+        if (id.isEmpty()) {
+            card->setPlainText(tr("Select one sketch point, line, circle or arc, then choose "
+                                  "Inspect linked sketch."));
+            return;
+        }
+        auto reply = service.call(
+            owner, "cad_query",
+            {{"api", 1}, {"doc", service.doc()}, {"query", "component"}, {"ids", Arr{id}}});
+        if (!reply["ok"].toBool()) {
+            auto issue = reply.value("error").toObject();
+            card->setPlainText(
+                tr("Cannot inspect %1. Select a supported sketch primitive.\n%2\n%3")
+                    .arg(id, issue.value("code").toString(), issue.value("remedy").toString()));
+            return;
+        }
+        auto data = reply.value("data").toObject();
+        auto summary =
+            data.value("status") == "fully" ? tr("Fully constrained") : tr("Under-constrained");
+        card->setPlainText(tr("%1 · %2 degrees of freedom\nRoot %3 · %4 variables · driver rank %5 "
+                              "· relation rank %6\nMembers %7")
+                               .arg(summary)
+                               .arg(data["degreesOfFreedom"].toInt())
+                               .arg(data["root"].toString())
+                               .arg(data["variables"].toInt())
+                               .arg(data["driverRank"].toInt())
+                               .arg(data["relationRank"].toInt())
+                               .arg(data["ids"].toVariant().toStringList().join(", ")));
     });
     auto inspectPaths = view->addAction(tr("Check selected contours"));
     inspectPaths->setObjectName("inspect.topology");
@@ -630,7 +744,7 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
             line->selectAll();
         });
     }
-    connect(line, &QLineEdit::returnPressed, this, [=, this] {
+    auto enterInput = [=, this] {
         auto str = line->text().trimmed();
         if (str.isEmpty() && canvas->state().value("tool") == "select" && !entries->last.isEmpty())
             str = entries->last;
@@ -657,13 +771,20 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
             return;
         }
         canvas->enter(str);
+    };
+    connect(line, &QLineEdit::returnPressed, this, enterInput);
+    connect(confirmInput, &QPushButton::clicked, this, [=] {
+        line->setFocus();
+        enterInput();
     });
     auto cancel = new QShortcut(QKeySequence(Qt::Key_Escape), this);
-    connect(cancel, &QShortcut::activated, this, [=, this] {
+    auto resetInput = [=, this] {
         lastError = {};
         line->clear();
         canvas->begin();
-    });
+    };
+    connect(cancel, &QShortcut::activated, this, resetInput);
+    connect(cancelInput, &QPushButton::clicked, this, resetInput);
     auto focus = new QShortcut(QKeySequence("Ctrl+L"), this);
     connect(focus, &QShortcut::activated, line, [=] { line->setFocus(); });
     action(file, "file.new", tr("New"), QKeySequence::New, [=, this] {

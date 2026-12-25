@@ -21,7 +21,9 @@ Point Canvas::world(QPointF p) const {
 }
 void Canvas::paintEvent(QPaintEvent *) {
     QPainter p(this);
-    p.fillRect(rect(), QColor("#14202c"));
+    p.fillRect(rect(), background);
+    const bool light = background.lightness() >= 145;
+    const ScreenStyle style{background, trueWeights ? scale : 0.};
     double grid = std::pow(10., std::ceil(std::log10(18. / scale))) * scale;
     auto frame = service.model().drafting().frame();
     auto origin = screen(frame.origin);
@@ -31,7 +33,7 @@ void Canvas::paintEvent(QPaintEvent *) {
     p.rotate(-frame.angle * 360 / fullTurn);
     auto local = frame.local(center);
     auto radius = std::hypot(width(), height()) * .5;
-    p.setPen(QColor("#263948"));
+    p.setPen(light ? QColor(0, 0, 0, 36) : QColor(190, 224, 255, 32));
     for (double x = std::remainder(-local.x * scale, grid) - std::ceil(radius / grid) * grid;
          x <= radius; x += grid)
         p.drawLine(QPointF(x, -radius), QPointF(x, radius));
@@ -39,9 +41,9 @@ void Canvas::paintEvent(QPaintEvent *) {
          y <= radius; y += grid)
         p.drawLine(QPointF(-radius, y), QPointF(radius, y));
     p.restore();
-    p.setPen(QPen(QColor("#66ccab"), 2));
+    p.setPen(QPen((light ? QColor("#126840") : QColor("#66ccab")), 2));
     p.drawLine(origin, screen(frame.world({0, 30 / scale})));
-    p.setPen(QPen(QColor("#f68a74"), 2));
+    p.setPen(QPen((light ? QColor("#a52c00") : QColor("#f68a74")), 2));
     p.drawLine(origin, screen(frame.world({30 / scale, 0})));
     p.setRenderHint(QPainter::Antialiasing);
     auto drawArc = [&](const Arc &arc) {
@@ -59,7 +61,7 @@ void Canvas::paintEvent(QPaintEvent *) {
         if (lines.empty())
             return;
         p.save();
-        p.setPen(layerPen(*current));
+        p.setPen(layerPen(*current, 0, false, style));
         p.drawLines(lines.data(), int(lines.size()));
         p.restore();
         lines.clear();
@@ -107,21 +109,23 @@ void Canvas::paintEvent(QPaintEvent *) {
         p.save();
         if (auto c = std::get_if<Construction>(&e.shape)) {
             if (auto line = c->clip(view)) {
-                p.setPen(QPen(active ? QColor("#ffbf57") : QColor("#76a9c7"), 1, Qt::DashDotLine));
+                p.setPen(QPen(active ? (light ? QColor("#984900") : QColor("#ffbf57"))
+                                     : (light ? QColor("#18537e") : QColor("#76a9c7")),
+                              1, Qt::DashDotLine));
                 p.drawLine(screen(line->start), screen(line->end));
             }
         } else
-            paintEntity(p, service.model(), e, scale, screen({}), active);
+            paintEntity(p, service.model(), e, scale, screen({}), active, 0, false, style);
         if (highlighted) {
-            p.setPen(QPen(QColor("#71dfd7"), 1, Qt::DotLine));
+            p.setPen(QPen((light ? QColor("#146560") : QColor("#71dfd7")), 1, Qt::DotLine));
             auto box = bounds(e.shape);
             if (!std::holds_alternative<Construction>(e.shape))
                 p.drawRect(
                     QRectF(screen(box.low), screen(box.high)).normalized().adjusted(-3, -3, 3, 3));
         }
         if (active && selection.size() == 1 && !service.model().layers().at(e.layer).locked) {
-            p.setBrush(QColor("#ffbf57"));
-            p.setPen(QColor("#14202c"));
+            p.setBrush((light ? QColor("#984900") : QColor("#ffbf57")));
+            p.setPen(background);
             for (auto v : grips(e.shape))
                 p.drawRect(QRectF(screen(v) - QPointF(4, 4), QSizeF(8, 8)));
         }
@@ -139,7 +143,8 @@ void Canvas::paintEvent(QPaintEvent *) {
     }
     if (selecting) {
         bool crossing = screen(cursor).x() < drag.x();
-        auto ink = crossing ? QColor("#62d69a") : QColor("#72baff");
+        auto ink = crossing ? (light ? QColor("#08783e") : QColor("#62d69a"))
+                            : (light ? QColor("#155aab") : QColor("#72baff"));
         p.setPen(QPen(ink, 1, crossing ? Qt::DashLine : Qt::SolidLine));
         ink.setAlpha(35);
         p.setBrush(ink);
@@ -153,25 +158,25 @@ void Canvas::paintEvent(QPaintEvent *) {
                        service.model().layers());
             p.save();
             p.setOpacity(.65);
-            paintEntity(p, service.model(), ghost, scale, screen({}), true);
+            paintEntity(p, service.model(), ghost, scale, screen({}), true, 0, false, style);
             p.restore();
         } catch (Failure) {
         }
     }
     if ((!tool.isEmpty() || zooming) && underMouse()) {
         auto at = screen(cursor);
-        p.setPen(QPen(QColor("#a2c5da"), 1));
+        p.setPen(QPen((light ? QColor("#28536e") : QColor("#a2c5da")), 1));
         p.drawLine(at - QPointF(14, 0), at + QPointF(14, 0));
         p.drawLine(at - QPointF(0, 14), at + QPointF(0, 14));
     }
     if (marker) {
         auto candidate = &marker->point;
-        p.setPen(QPen(QColor("#6eff93"), 2));
+        p.setPen(QPen((light ? QColor("#146031") : QColor("#6eff93")), 2));
         p.drawText(screen(*candidate) + QPointF(10, -10), marker->name);
         p.drawRect(QRectF(screen(*candidate) - QPointF(5, 5), QSizeF(10, 10)));
     }
     if (first) {
-        p.setPen(QPen(QColor("#59e8e2"), 1.5, Qt::DashLine));
+        p.setPen(QPen((light ? QColor("#075660") : QColor("#59e8e2")), 1.5, Qt::DashLine));
         if (tool == "draw.polyline") {
             for (size_t i = 1; i < chain.size(); i++)
                 p.drawLine(screen(chain[i - 1]), screen(chain[i]));
@@ -223,6 +228,8 @@ Obj Canvas::state() const {
                {"cursor", xy(cursor)},
                {"pixelsPerMm", scale},
                {"construction", construction},
+               {"canvasColor", background.name()},
+               {"trueLineweights", trueWeights},
                {"constraintIcons", showConstraints},
                {"doc", service.doc()},
                {"rev", service.model().revision()},
@@ -392,6 +399,36 @@ void Canvas::enter(QString text) {
     submit({});
 }
 void Canvas::keyPressEvent(QKeyEvent *e) {
+    if (!(e->modifiers() & ~Qt::KeypadModifier) && !grip && !selecting) {
+        QPointF delta;
+        double factor = 1;
+        switch (e->key()) {
+        case Qt::Key_Plus:
+        case Qt::Key_Equal:
+            factor = 1.2;
+            break;
+        case Qt::Key_Minus:
+            factor = 1 / 1.2;
+            break;
+        case Qt::Key_Left:
+            delta.setX(48);
+            break;
+        case Qt::Key_Right:
+            delta.setX(-48);
+            break;
+        case Qt::Key_Down:
+            delta.setY(-48);
+            break;
+        case Qt::Key_Up:
+            delta.setY(48);
+            break;
+        }
+        if (!delta.isNull() || factor != 1) {
+            navigate({width() * .5, height() * .5}, delta, factor, !e->isAutoRepeat());
+            e->accept();
+            return;
+        }
+    }
     if (tool == "draw.polyline" &&
         (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter || e->key() == Qt::Key_C)) {
         enter(e->key() == Qt::Key_C ? "close" : "");
@@ -561,15 +598,60 @@ void Canvas::previousView() {
     changed();
     update();
 }
-void Canvas::wheelEvent(QWheelEvent *e) {
-    remember();
-    auto pos = e->position();
-    auto before = world(pos);
-    scale = std::clamp(scale * std::pow(1.2, e->angleDelta().y() / 120.), 1e-7, 1e7);
-    center = center + before - world(pos);
+void Canvas::navigate(QPointF at, QPointF delta, double factor, bool start) {
+    if (!std::isfinite(factor) || factor <= 0 || !std::isfinite(delta.x()) ||
+        !std::isfinite(delta.y()))
+        return;
+    if (start)
+        remember();
+    auto anchor = world(at);
+    scale = std::clamp(scale * factor, 1e-7, 1e7);
+    center = center + anchor - world(at + delta);
+    cursor = world(at);
+    hover.clear();
     resetSnaps();
     notifyPointer();
     update();
+}
+bool Canvas::event(QEvent *event) {
+    if (event->type() != QEvent::NativeGesture)
+        return QWidget::event(event);
+    auto gesture = static_cast<QNativeGestureEvent *>(event);
+    switch (gesture->gestureType()) {
+    case Qt::BeginNativeGesture:
+    case Qt::EndNativeGesture:
+        navigating = false;
+        break;
+    case Qt::ZoomNativeGesture:
+        navigate(gesture->position(), {}, 1 + gesture->value(), !navigating);
+        navigating = true;
+        break;
+    case Qt::PanNativeGesture:
+        navigate(gesture->position(), gesture->delta(), 1, !navigating);
+        navigating = true;
+        break;
+    default:
+        return QWidget::event(event);
+    }
+    event->accept();
+    return true;
+}
+void Canvas::wheelEvent(QWheelEvent *e) {
+    const auto phase = e->phase();
+    if (phase == Qt::ScrollBegin || phase == Qt::NoScrollPhase)
+        navigating = false;
+    // Pixel deltas are already in logical screen coordinates and include
+    // the platform's natural-scrolling preference.
+    if (!e->pixelDelta().isNull()) {
+        navigate(e->position(), e->pixelDelta(), 1, !navigating);
+        navigating = true;
+    } else if (e->angleDelta().y()) {
+        navigate(e->position(), {}, std::pow(1.2, e->angleDelta().y() / 120.), !navigating);
+        navigating = true;
+    }
+    if (phase == Qt::ScrollEnd || phase == Qt::NoScrollPhase)
+        navigating = false;
+    e->accept();
 }
 void Canvas::fit(bool onlySelected) {
     remember();

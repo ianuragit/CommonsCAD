@@ -2542,7 +2542,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
+      "instructions": "Choose a symbol template or read a resource under cadapp://symbols/ such as finish, filletWeld, datum, parallelism or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
       "name": "block.define",
       "native": false,
       "outputSchema": {

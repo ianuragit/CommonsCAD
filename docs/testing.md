@@ -83,3 +83,11 @@ The Python client also reads the published API resource, checks the tool schemas
 Hosted Windows Server 2022 and macOS 15 results leave Windows 11, macOS 14, signing and notarization open. The installed smoke test checks names and command entry through a separate Windows UI Automation or macOS Accessibility client. The Windows probe also requests an inspection-only connection, checks the bundled MCP bridge and stops the session. A macOS host without AX trust reports a notice and skips that external check. The test never requests permission. Full keyboard, assistive technology and external client workflows still require target-machine review.
 
 [The Intel Mac installed check at 02db448](https://github.com/ianuragit/CommonsCAD/actions/runs/51819603622/job/160209096318) passed after moving operating instructions to a separate read-only text area. The Windows installed check at that revision failed when checking the copied configuration. The current test reads the visible configuration through UI Automation and compares executable identities before launching the installed MCP bridge.
+
+### Staged desktop and MCP on Linux
+
+Run `/usr/bin/python3 tests/gui/installed_accessibility.py stage/release` after installing the release build. The optional probe needs Xvfb, xauth, dbus-run-session, Qt xcb, Python GI, the AT-SPI registry and its 2.0 introspection bindings. It creates a temporary home and a private X server and session bus at 150% scale. It looks up only the child process it started. Use a disposable test environment.
+
+The probe reads the visible guide and configuration, starts the installed MCP sibling, approves inspection, negotiates the protocol, checks discovery and denial of an edit, then stops the connection and checks revocation. It invokes Rectangle, enters two numeric corners using accessible text and Return, selects the new entity and verifies the coordinates in Properties.
+
+[Windows x64 at 10b38a5](https://github.com/ianuragit/CommonsCAD/actions/runs/51821777033/job/160212156069) passed the installed configuration and inspection workflow with UI Automation. The Windows probe now also uses the input buttons to cancel a first corner and finish a rectangle, then reads back its geometry through the inspection session. See the latest run for that extension.

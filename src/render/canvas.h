@@ -49,6 +49,9 @@ class Canvas : public QWidget {
         cycled.reset();
         overrideMode.clear();
     }
+    bool navigating = false;
+    void navigate(QPointF at, QPointF delta, double factor, bool start);
+    bool event(QEvent *) override;
     void keyPressEvent(QKeyEvent *) override;
     QPointF screen(Point p) const;
     Point world(QPointF p) const;
@@ -70,6 +73,8 @@ class Canvas : public QWidget {
                               {"Intersection", true},     {"Nearest", false},
                               {"Perpendicular", false},   {"Parallel", false},
                               {"Extension", false}};
+    QColor background{"#14202c"};
+    bool trueWeights = false;
     bool construction = true, showConstraints = false;
     void nextSnap();
     void zoomWindow();
