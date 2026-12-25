@@ -7,6 +7,40 @@
 class Ui : public QObject {
     Q_OBJECT
   private slots:
+    void accessibleControls() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        auto list = w.findChild<QListWidget *>("entities.list");
+        auto help = w.findChild<QTextBrowser *>("automation.instructions");
+        auto props = w.findChild<QPlainTextEdit *>("properties");
+        for (QWidget *widget :
+             QList<QWidget *>{input, list, help, props, w.findChild<QWidget *>("connection.start"),
+                              w.findChild<QWidget *>("connection.stop")}) {
+            QVERIFY(widget);
+            auto control = QAccessible::queryAccessibleInterface(widget);
+            QVERIFY(control && control->isValid());
+            QVERIFY(!control->text(QAccessible::Name).isEmpty());
+            QCOMPARE(control->text(QAccessible::Name), widget->accessibleName());
+        }
+        auto command = QAccessible::queryAccessibleInterface(input);
+        QCOMPARE(command->role(), QAccessible::EditableText);
+        QVERIFY(command->editableTextInterface());
+        for (QString step : {"L", "0,0", "10,0"}) {
+            command->editableTextInterface()->replaceText(0, input->text().size(), step);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        QCOMPARE(list->count(), 1);
+        list->setCurrentRow(0);
+        QTRY_VERIFY(props->toPlainText().contains("e1"));
+        w.findChild<QAction *>("inspect.topology")->trigger();
+        QVERIFY(help->toPlainText().contains("open"));
+        QVERIFY(help->toPlainText().contains("2 free ends"));
+        auto contents = QAccessible::queryAccessibleInterface(help)->textInterface();
+        QVERIFY(contents);
+        QVERIFY(contents->text(0, contents->characterCount()).contains("e1"));
+    }
     void viewportHistory() {
         cad::Window w;
         w.show();

@@ -59,3 +59,7 @@ One Debian x64 run on a shared AMD EPYC 9V74 host with a four-CPU quota, 32 GiB 
 | 100,000 | 1,478 | 1,530 | 34.75 | 38.35 |
 
 The test exercises the canvas without the main window docks or a display compositor. Actual input-to-present latency and sustained interactive frame rates on the specified reference hardware remain unverified.
+
+The accessibleControls test reads Qt accessibility names and uses the editable-text interface to enter a line. It selects the line, checks properties and reads a contour report via the accessible text interface. CI runs this test with the native Qt platform plugin as well as the full offscreen suite. The separate scale-factor run uses 1.5. A passing Qt interface check alone does not certify Windows UI Automation, macOS VoiceOver or a particular external computer-use client.
+
+The installed-package job uses Python 3.12 with the MCP SDK and independent DXF and PDF readers. These are verification dependencies only. The native job archives context measurements alongside the CTest logs. Keep required branch checks tied to each architecture, including installed-package checks and the sanitizer job. A staged build alone does not establish that a package will launch on another machine.

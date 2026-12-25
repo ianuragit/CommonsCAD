@@ -305,6 +305,39 @@ Window::Window(bool enableRecovery)
         canvas->update();
         canvas->changed();
     });
+    auto inspectPaths = view->addAction(tr("Check selected contours"));
+    inspectPaths->setObjectName("inspect.topology");
+    inspectPaths->setShortcut(QKeySequence("Ctrl+Shift+J"));
+    connect(inspectPaths, &QAction::triggered, this, [=, this] {
+        dock->show();
+        dock->raise();
+        const auto ids = canvas->selection.values();
+        if (ids.empty() || ids.size() > 100) {
+            card->setPlainText(tr("Select 1–100 lines, arcs, polylines, rectangles or circles."));
+            return;
+        }
+        auto reply = service.call(owner, "cad_query",
+                                  {{"api", 1},
+                                   {"doc", service.doc()},
+                                   {"query", "topology"},
+                                   {"ids", Arr::fromStringList(ids)}});
+        const auto data = reply.value("data").toObject();
+        QStringList lines;
+        if (reply["ok"].toBool()) {
+            for (auto item : data["components"].toArray()) {
+                auto row = item.toObject();
+                lines << row["status"].toString() + "  " +
+                             row["ids"].toVariant().toStringList().join(", ");
+            }
+            lines << tr("%1 free ends, %2 gaps within %3 mm")
+                         .arg(data["endpoints"].toArray().size())
+                         .arg(data["gaps"].toArray().size())
+                         .arg(data["gapMm"].toDouble());
+        }
+        card->setPlainText(lines.join("\n") + "\n" +
+                           QString::fromUtf8(QJsonDocument(reply).toJson(QJsonDocument::Indented)));
+        card->setFocus();
+    });
     auto measureAction = view->addAction(tr("Measure selected"));
     measureAction->setObjectName("inspect.measure");
     connect(measureAction, &QAction::triggered, this, [=, this] {

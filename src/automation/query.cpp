@@ -4,6 +4,7 @@
 #include "document/association.h"
 #include "geometry/contours.h"
 #include "service.h"
+#include "topology.h"
 #include <QCryptographicHash>
 namespace cad {
 static Arr boxArray(Box b) { return {xy(b.low), xy(b.high)}; }
@@ -16,7 +17,9 @@ Obj DocumentService::query(Obj q) const {
     require(!q.contains("baseRev") || q["baseRev"] == rev, "baseRev", "STALE_REVISION");
     Obj result;
     int budget = q["bytes"].toInt(8192);
-    if (name == "fragment")
+    if (name == "topology")
+        result = topology(drawing, q["ids"].toArray(), q.value("gapMm").toDouble(.1));
+    else if (name == "fragment")
         result = copyFragment(drawing, q["ids"].toArray());
     else if (name == "blocks") {
         auto &table = drawing.drafting().blocks;

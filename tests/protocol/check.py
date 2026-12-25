@@ -469,3 +469,31 @@ with subprocess.Popen([cli, "serve", "--stdio", *grant],
     assert any(p.get("text")=="B" for p in item["parts"])
     proc.stdin.close()
     assert proc.wait(timeout=5)==0
+
+with subprocess.Popen([cli, "serve", "--stdio", *grant],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    poly = [[0,0],[10,0],[10,10],[0,10],[0,.02]]
+    commands = [dict(command="draw.line",args=dict(start=a,end=b)) for a,b in zip(poly,poly[1:])]
+    commands.extend([dict(command="draw.line",args=dict(start=[10,0],end=[0,0])),
+                     dict(command="draw.circle",args=dict(center=[20,20],radius=5)),
+                     dict(command="draw.circle",args=dict(center=[20,20],radius=1)),
+                     dict(command="draw.polyline", args=dict(vertices=[[0,0],[10,10],[0,10],[10,0]],
+                                                              closed=True,bulges=[])),
+                     dict(command="draw.line",args=dict(start=[0,.02],end=[0,0]))])
+    assert rpc("cad_batch",dict(api=1,doc="d1",requestId="topology",mode="commit",
+                                baseRev=0,commands=commands))["result"]["ok"]
+    def topology(*ids, **options):
+        query = dict(api=1,doc="d1",query="topology",ids=[f"e{i}" for i in ids], **options)
+        return rpc("cad_query",query)["result"]
+    report=topology(1,2,3,4)["data"]
+    assert report["components"]==[dict(ids=["e1","e2","e3","e4"],status="open")]
+    assert len(report["endpoints"])==2 and abs(report["gaps"][0]["distanceMm"]-.02)<1e-10
+    assert topology(1,2,3,4,gapMm=.01)["data"]["gaps"]==[]
+    assert topology(1,2,3,4,9)["data"]["components"][0]["status"]=="closed"
+    assert topology(5,1)["data"]["duplicates"]==[["e1","e5"]]
+    assert topology(7,6)["data"]["contains"]==[["e6","e7"]]
+    assert topology(8)["data"]["selfIntersections"]==["e8"]
+    assert topology(1,1)["error"]["code"]=="INVALID_ARGUMENT"
+    assert topology(1,bytes=128)["error"]["code"]=="RESPONSE_TOO_LARGE"
+    proc.stdin.close()
+    assert proc.wait(timeout=5)==0

@@ -42,6 +42,10 @@ jobs:
       - run: python3 scripts/ci_check.py ctest --preset release -R "^ui$"
         env:
           QT_SCALE_FACTOR: "1.5"
+      - name: Exercise accessible controls on the native Qt platform
+        run: python3 scripts/ci_check.py build/release/ui_tests accessibleControls
+        env:
+          QT_ACCESSIBILITY: "1"
       - run: cmake --install build/release
       - run: npm ci --prefix tests/benchmarks --ignore-scripts --no-audit --no-fund
       - run: python3 scripts/ci_check.py python3 scripts/package.py ${{ matrix.target }}

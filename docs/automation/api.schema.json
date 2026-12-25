@@ -10926,7 +10926,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect summary, projected entities, measurements, history or incremental changes.",
+      "description": "Inspect summary, projected entities, measurements, history or incremental changes. Topology uses explicit ids, gapMm defaults to 0.1.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -11021,6 +11021,11 @@
             "minItems": 1,
             "type": "array"
           },
+          "gapMm": {
+            "maximum": 1000000,
+            "minimum": 0,
+            "type": "number"
+          },
           "group": {
             "maxLength": 96,
             "minLength": 1,
@@ -11062,6 +11067,7 @@
               "ui_state",
               "selection",
               "intersections",
+              "topology",
               "fillets",
               "constraints",
               "region",
