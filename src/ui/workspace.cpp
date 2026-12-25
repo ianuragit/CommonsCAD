@@ -52,7 +52,7 @@ bool Workspace::openDrawing(const QString &path, bool asTemplate) {
     tab->newTab = [this](QString name, bool fork) { openDrawing(name, fork); };
     tab->closeTab = [this, tab] { closeDrawing(indexOf(tab)); };
     if (!path.isEmpty() && !tab->loadFile(path, asTemplate)) {
-        auto message = tab->findChild<QTextBrowser *>("automation.instructions")->toPlainText();
+        auto message = tab->findChild<QPlainTextEdit *>("automation.instructions")->toPlainText();
         delete tab;
         if (persistent) {
             QMessageBox box(QMessageBox::Warning, tr("Cannot open drawing"), message,

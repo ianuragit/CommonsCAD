@@ -6,7 +6,7 @@
 #include "render/paint.h"
 #include "ui/window.h"
 #include "ui/workspace.h"
-#include <QTextBrowser>
+#include <QPlainTextEdit>
 #include <QtTest>
 #include <QtWidgets>
 class Ui : public QObject {
@@ -81,7 +81,7 @@ class Ui : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         auto input = w.findChild<QLineEdit *>("command.input");
         auto list = w.findChild<QListWidget *>("entities.list");
-        auto help = w.findChild<QTextBrowser *>("automation.instructions");
+        auto help = w.findChild<QPlainTextEdit *>("automation.instructions");
         auto props = w.findChild<QPlainTextEdit *>("properties");
         for (QWidget *widget :
              QList<QWidget *>{input, list, help, props, w.findChild<QWidget *>("connection.start"),
@@ -92,6 +92,11 @@ class Ui : public QObject {
             QVERIFY(!control->text(QAccessible::Name).isEmpty());
             QCOMPARE(control->text(QAccessible::Name), widget->accessibleName());
         }
+        QVERIFY(help->isReadOnly());
+        QVERIFY(help->isVisibleTo(&w));
+        auto guide = QAccessible::queryAccessibleInterface(help)->textInterface();
+        QVERIFY(guide);
+        QCOMPARE(guide->text(0, guide->characterCount()), cad::guide());
         auto command = QAccessible::queryAccessibleInterface(input);
         QCOMPARE(command->role(), QAccessible::EditableText);
         QVERIFY(command->editableTextInterface());
@@ -597,7 +602,7 @@ class Ui : public QObject {
             QTest::keyClick(input, Qt::Key_Return);
         }
         QCOMPARE(list->count(), 10);
-        QVERIFY(w.findChild<QTextBrowser *>("automation.instructions")
+        QVERIFY(w.findChild<QPlainTextEdit *>("automation.instructions")
                     ->toPlainText()
                     .contains("LOCKED_LAYER"));
     }
@@ -981,7 +986,7 @@ class Ui : public QObject {
         QVERIFY(mcp.readLine().contains("entityId"));
         QCOMPARE(w.findChild<QListWidget *>("entities.list")->count(), 1);
         button("activity")->click();
-        auto instructions = w.findChild<QTextBrowser *>("automation.instructions");
+        auto instructions = w.findChild<QPlainTextEdit *>("automation.instructions");
         auto log = instructions->toPlainText();
         QVERIFY(log.contains("cad_execute"));
         QVERIFY(!log.contains("30,40"));
@@ -1034,7 +1039,7 @@ class Ui : public QObject {
         cad::Window w;
         w.show();
         QVERIFY(QTest::qWaitForWindowExposed(&w));
-        auto card = w.findChild<QTextBrowser *>("automation.instructions");
+        auto card = w.findChild<QPlainTextEdit *>("automation.instructions");
         QVERIFY(card);
         QCOMPARE(card->toPlainText(), cad::guide());
         QTest::keyClick(&w, Qt::Key_F1);
