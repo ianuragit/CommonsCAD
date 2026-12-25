@@ -13,7 +13,7 @@ from mcp.client.stdio import stdio_client
 async def check(root, folder):
     env = {k: os.environ[k] for k in ("LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "XDG_CACHE_HOME", "LANG", "LC_ALL") if k in os.environ}
     output = folder / "plate.cad2d"
-    params = StdioServerParameters(command=str(root / "cadapp-mcp"), env=env,
+    params = StdioServerParameters(command=str(root / ("cadapp-mcp.exe" if os.name=="nt" else "cadapp-mcp")), env=env,
                                    args=["--stdio", "--headless", "--save-new", str(output),
                                          "--workspace", "memory", "--allow", "inspect,edit"])
     async with stdio_client(params) as streams, ClientSession(*streams) as client:

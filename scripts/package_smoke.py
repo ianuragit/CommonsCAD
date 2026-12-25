@@ -39,6 +39,9 @@ def verify(root):
         if len(json.loads(native.read_bytes())["geometry"]) != 10 or not pdf.read_bytes().startswith(b"%PDF"):
             raise RuntimeError("Installed workflow did not round-trip the plate")
     run(sys.executable, "tests/protocol/check.py", binary)
+    if os.environ.get("CAD_VERIFY_INTERCHANGE") == "1":
+        run(sys.executable, "tests/protocol/client.py", binary)
+        run(sys.executable, "tests/protocol/interchange.py", binary)
 
 
 def exercise(target, dist):

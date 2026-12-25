@@ -30,11 +30,18 @@ else:
     offscreen = app / "Contents/PlugIns/platforms/libqoffscreen.dylib"
     offscreen.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(plugins / "platforms" / offscreen.name, offscreen)
+    run("plutil", "-replace", "LSMinimumSystemVersion", "-string",
+        os.environ.get("MACOSX_DEPLOYMENT_TARGET", "14.0"), app / "Contents/Info.plist")
     run("macdeployqt", app, f"-executable={offscreen}", *[f"-executable={binary / x}" for x in ("cadapp-cli", "cadapp-mcp")],
         "-always-overwrite", "-codesign=-")
     for exe in binary.glob("cadapp*"):
-        run("otool", "-L", exe)
-        run("lipo", "-verify_arch", "arm64" if platform.endswith("arm64") else "x86_64", exe)
+        linkage = subprocess.check_output(["otool", "-L", exe], text=True)
+        print(linkage)
+        for dependency in linkage.splitlines()[1:]:
+            if not dependency.strip().startswith(("@rpath/", "@executable_path/", "@loader_path/",
+                                                  "/usr/lib/", "/System/Library/")):
+                raise RuntimeError(f"Unbundled library in {exe.name}: {dependency}")
+        run("lipo", exe, "-verify_arch", "arm64" if platform.endswith("arm64") else "x86_64")
     run("codesign", "--verify", "--deep", "--strict", app)
 for key in ("QT_PLUGIN_PATH", "DYLD_LIBRARY_PATH", "QML2_IMPORT_PATH"):
     os.environ.pop(key, None)
@@ -42,7 +49,12 @@ os.environ["PATH"] = os.pathsep.join(p for p in os.environ["PATH"].split(os.path
                                      if "qt" not in p.lower())
 run(binary / ("cadapp.exe" if windows else "cadapp"), "-platform", "offscreen", "--smoke")
 run(sys.executable, "tests/protocol/check.py", binary)
-run(sys.executable, "tests/benchmarks/context.py", binary, "--tokens")
+measurement = subprocess.check_output(
+    [sys.executable, "tests/benchmarks/context.py", binary, "--tokens"], timeout=300)
+print(measurement.decode())
+logs = Path("build/release/Testing/Temporary")
+logs.mkdir(parents=True, exist_ok=True)
+(logs / f"context-{platform}.json").write_bytes(measurement)
 if windows:
     shutil.make_archive(str(dist / (name+"-portable")), "zip", stage)
     files = sorted(stage.rglob("*"), reverse=True)
