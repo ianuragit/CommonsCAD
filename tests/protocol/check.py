@@ -626,3 +626,56 @@ with tempfile.TemporaryDirectory() as folder:
         assert destination.samefile(other) and not list(other.iterdir())
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
+
+# Repeatedly reconnect the same dimension to newer geometry. Exceed the
+# receipt cache, then save with the final source deleted. Its ID must stay
+# reserved even though it exceeds every live ID in the reopened drawing.
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "repairs.cad2d"
+    with subprocess.Popen([cli, "serve", "--stdio", "--save-new", path, "--workspace", "memory",
+                           "--allow", "inspect,edit,delete"], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as proc:
+        session = rpc("cad_session")["result"]
+        target = dict(doc=session["doc"], api=1)
+        rev = session["rev"]
+
+        def commit(command, **args):
+            global rev
+            request = dict(**target, command=command, args=args, mode="commit", baseRev=rev,
+                           requestId=f"step{rev}")
+            reply = rpc("cad_execute", request)["result"]
+            assert reply["ok"] and reply["rev"] == rev + 1, reply
+            rev = reply["rev"]
+            return reply["data"]["entityId"]
+
+        def inspect_drawing(query, **options):
+            return rpc("cad_query", dict(**target, query=query, **options))["result"]["data"]
+
+        source = commit("draw.line", start=[0, 0], end=[0, 10])
+        mark = commit("annotate.dimension.aligned", entity=source, position=[10, 0])
+        for i in range(1, 86):
+            replacement = commit("draw.line", start=[i, 0], end=[i, 10+i])
+            commit("modify.delete", entity=source)
+            assert inspect_drawing("validate")["orphaned"] == 1
+            assert commit("modify.reassociate", entity=mark, previous=source, replacement=replacement) == mark
+            assert inspect_drawing("measure", ids=[mark])["items"][0]["valueMm"] == 10+i
+            source = replacement
+        for age, expected_status in [(128, "unknown"), (127, "committed")]:
+            receipt = inspect_drawing("receipt", session=session["data"]["session"],
+                                      requestId=f"step{rev-1-age}")
+            assert receipt["status"] == expected_status
+        commit("modify.delete", entity=source)
+        save = dict(**target, action="save", mode="commit", baseRev=rev, requestId="save")
+        assert rpc("cad_files", save)["result"]["ok"]
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0
+    with subprocess.Popen([cli, "serve", "--stdio", "--open", path, *grant],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        session = rpc("cad_session")["result"]
+        target = dict(doc=session["doc"], api=1)
+        rev = session["rev"]
+        assert inspect_drawing("validate")["orphaned"] == 1
+        assert commit("draw.line", start=[0, 0], end=[0, 10]) == "e88"
+        assert inspect_drawing("validate")["orphaned"] == 1
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0
