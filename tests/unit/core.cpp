@@ -1350,3 +1350,77 @@ TEST_CASE("compound associative section orients unordered edges and remaps every
     CHECK_FALSE(get(4).orphan);
     CHECK(get(4).value == get(9).value);
 }
+
+TEST_CASE("point distances use independent displacement dimensions and roll back conflicts") {
+    DocumentService d;
+    Session s{true, true};
+    auto batch = [&](Arr steps) {
+        return d.call(s, "cad_batch",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"mode", "commit"},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"commands", steps}});
+    };
+    auto link = [](Obj dims, QString action = "set") {
+        return Obj{{"command", "constraint.link"},
+                   {"args", Obj{{"entity", "e2"},
+                                {"other", "e1"},
+                                {"action", action},
+                                {"kind", "offset"},
+                                {"dimensions", dims}}}};
+    };
+    auto node = [](Arr xy) {
+        return Obj{{"command", "draw.point"}, {"args", Obj{{"position", xy}}}};
+    };
+    REQUIRE(batch({node({0, 0}), node({3, -4})})["ok"].toBool());
+    Obj dims{{"length", 10}, {"distanceX", 6}};
+    REQUIRE(batch({link(dims)})["ok"].toBool());
+    auto position = [&] { return std::get<Node>(d.model().entities()[1].shape).position; };
+    CHECK(position().x == 6);
+    CHECK(position().y == -8);
+    Obj move{{"command", "modify.move"}, {"args", Obj{{"entity", "e1"}, {"delta", Arr{2, 3}}}}};
+    REQUIRE(batch({move})["ok"].toBool());
+    CHECK(position().x == 8);
+    CHECK(position().y == -5);
+    auto good = d.native();
+    DocumentService other;
+    REQUIRE(other.load(good)["ok"].toBool());
+    CHECK(other.native() == good);
+    auto constraints =
+        d.call(s, "cad_query",
+               {{"api", 1}, {"doc", "d1"}, {"query", "constraints"}, {"ids", Arr{"e2"}}})["data"]
+            .toObject();
+    CHECK(constraints["items"]
+              .toArray()
+              .first()
+              .toObject()["link"]
+              .toObject()["dimensions"]
+              .toObject() == dims);
+    CHECK(batch({move, link({{"length", 5}, {"distanceX", 6}})})["error"].toObject()["code"] ==
+          "CONSTRAINT_CONFLICT");
+    CHECK(batch({link({{"distanceY", -8}, {"distanceX", 6}, {"length", 10}})})["error"]
+              .toObject()["code"] == "REDUNDANT_CONSTRAINT");
+    CHECK(d.native() == good);
+    REQUIRE(batch({link(dims, "remove"), move})["ok"].toBool());
+    CHECK(position().y == -5);
+}
+TEST_CASE("tangency projections reject contacts outside a trimmed curve") {
+    using namespace sketch;
+    Shape arc = Arc{{0, 0}, 5, 0, fullTurn / 2};
+    Shape above = Line{{-10, 9}, {10, 9}}, below = Line{{-10, -9}, {10, -9}};
+    CHECK(follow(above, arc, {1, "tangent"}, {}) == Status::valid);
+    CHECK(std::get<Line>(above).start.y == 5);
+    CHECK(follow(below, arc, {1, "tangent"}, {}) == Status::conflict);
+    Shape upper = Arc{{0, 16}, 3, fullTurn / 2, fullTurn / 2};
+    CHECK(follow(upper, arc, {1, "tangent"}, {}) == Status::valid);
+    CHECK(std::get<Arc>(upper).center.y == 8);
+    CHECK(follow(arc, below, {1, "tangent"}, {}) == Status::conflict);
+    CHECK(follow(arc, above, {1, "tangent"}, {}) == Status::valid);
+    Shape lower = Node{{0, -12}};
+    CHECK(follow(lower, arc, {1, "pointOn"}, {}) == Status::conflict);
+    Shape point = Node{{0, 12}};
+    CHECK(follow(point, arc, {1, "pointOn"}, {}) == Status::valid);
+    CHECK(std::get<Node>(point).position.y == 5);
+}

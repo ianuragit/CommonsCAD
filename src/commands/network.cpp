@@ -1,16 +1,38 @@
 #include "network.h"
 #include "constraints.h"
 namespace cad {
+sketch::Relation relation(int source, const Obj &args) {
+    sketch::Relation result{source, args["kind"].toString().toStdString()};
+    if (result.kind == "offset") {
+        auto dims = args["dimensions"].toObject();
+        require(!dims.empty(), "dimensions", "MISSING_ARGUMENT");
+        for (auto i = dims.begin(); i != dims.end(); ++i)
+            result.dimensions[i.key().toStdString()] = i.value().toDouble();
+    } else
+        require(!args.contains("dimensions"), "dimensions");
+    return result;
+}
+Obj linkData(const sketch::Relation &link) {
+    Obj row{{"other", identifier(link.source)}, {"kind", QString::fromStdString(link.kind)}};
+    if (!link.dimensions.empty()) {
+        Obj dims;
+        for (auto &[key, value] : link.dimensions)
+            dims[QString::fromStdString(key)] = value;
+        row["dimensions"] = dims;
+    }
+    return row;
+}
 Obj networkData(const sketch::Network &net) {
     Arr parameters, links, bindings;
     for (auto &[name, expr] : net.parameters)
         parameters.append(Obj{{"name", QString::fromStdString(name)},
                               {"expression", QString::fromStdString(expr)}});
-    for (auto &[id, link] : net.links)
-        links.append(Obj{{"entity", identifier(id)},
-                         {"other", identifier(link.source)},
-                         {"kind", QString::fromStdString(link.kind)},
-                         {"action", "set"}});
+    for (auto &[id, link] : net.links) {
+        auto row = linkData(link);
+        row["entity"] = identifier(id);
+        row["action"] = "set";
+        links.append(row);
+    }
     for (auto &[key, expr] : net.bindings)
         bindings.append(Obj{{"entity", identifier(key.first)},
                             {"kind", QString::fromStdString(key.second)},
@@ -33,8 +55,7 @@ void loadNetwork(sketch::Network &net, const Obj &data) {
         net.parameters[name] = row["expression"].toString().toStdString();
     });
     read("links", "constraint.link", 256, [&](const Obj &row) {
-        net.links[entityNumber(row["entity"])] = {entityNumber(row["other"]),
-                                                  row["kind"].toString().toStdString()};
+        net.links[entityNumber(row["entity"])] = relation(entityNumber(row["other"]), row);
     });
     read("bindings", "constraint.bind", 256, [&](const Obj &row) {
         net.bindings[{entityNumber(row["entity"]), row["kind"].toString().toStdString()}] =

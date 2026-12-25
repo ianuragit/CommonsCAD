@@ -2834,7 +2834,7 @@
     "version": 1
   },
   "cadapp://command/constraint.link": {
-    "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent use a segment or circle. Remove needs the matching relation.",
+    "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
     "errors": [
       "INVALID_ARGUMENT",
       "MISSING_ARGUMENT",
@@ -2870,6 +2870,33 @@
           ],
           "type": "string"
         },
+        "dimensions": {
+          "additionalProperties": false,
+          "properties": {
+            "angle": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "distanceX": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "distanceY": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "length": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
         "entity": {
           "oneOf": [
             {
@@ -2902,7 +2929,8 @@
             "concentric",
             "midpoint",
             "pointOn",
-            "tangent"
+            "tangent",
+            "offset"
           ],
           "type": "string"
         },
@@ -2938,7 +2966,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent use a segment or circle. Remove needs the matching relation.",
+    "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
     "name": "constraint.link",
     "native": false,
     "outputSchema": {
@@ -13897,7 +13925,7 @@
         "version": 1
       },
       "constraint.link": {
-        "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent use a segment or circle. Remove needs the matching relation.",
+        "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
         "errors": [
           "INVALID_ARGUMENT",
           "MISSING_ARGUMENT",
@@ -13933,6 +13961,33 @@
               ],
               "type": "string"
             },
+            "dimensions": {
+              "additionalProperties": false,
+              "properties": {
+                "angle": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "distanceX": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "distanceY": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "length": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
             "entity": {
               "oneOf": [
                 {
@@ -13965,7 +14020,8 @@
                 "concentric",
                 "midpoint",
                 "pointOn",
-                "tangent"
+                "tangent",
+                "offset"
               ],
               "type": "string"
             },
@@ -14001,7 +14057,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent use a segment or circle. Remove needs the matching relation.",
+        "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
         "name": "constraint.link",
         "native": false,
         "outputSchema": {

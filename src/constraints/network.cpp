@@ -161,6 +161,25 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
     auto c = disk(target), d = disk(source);
     if (drivers.contains("fixed"))
         return Status::conflict;
+    if (kind == "offset") {
+        auto to = std::get_if<Node>(&target);
+        auto from = std::get_if<Node>(&source);
+        if (!from || !to || link.dimensions.empty())
+            return Status::unsupported;
+        if (drivers.contains("anchor"))
+            return Status::conflict;
+        Line delta{from->position, to->position};
+        if (!delta.valid() && !link.dimensions.contains("angle") &&
+            !link.dimensions.contains("distanceX") && !link.dimensions.contains("distanceY"))
+            return Status::conflict;
+        auto result = solveLine(delta, link.dimensions, false);
+        if (result == Status::valid)
+            return result;
+        result = solveLine(delta, link.dimensions, true);
+        if (result == Status::valid)
+            to->position = delta.end;
+        return result;
+    }
     if (a && b && (kind == "parallel" || kind == "perpendicular" || kind == "equal")) {
         auto combined = drivers;
         if (kind == "equal") {
@@ -199,26 +218,48 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
             dest = b ? b->end : origin(source);
         else if (kind == "midpoint" && b)
             dest = (b->start + b->end) * .5;
-        else if ((kind == "pointOn" && std::holds_alternative<Node>(target)) ||
-                 (kind == "tangent" && std::holds_alternative<Circle>(target))) {
+        else if (kind == "tangent" && a && d) {
+            // Preserve direction and length. Translate the line along its
+            // normal only when the finite segment can contain the contact.
+            auto v = a->end - a->start;
+            auto t = (d->center - a->start).dot(v) / v.dot(v);
+            if (t < 0 || t > 1)
+                return Status::conflict;
+            auto foot = a->start + v * t;
+            Point n{-v.y / v.norm(), v.x / v.norm()};
+            auto contact = d->center + n * ((foot - d->center).dot(n) < 0 ? -d->radius : d->radius);
+            if (auto arc = std::get_if<Arc>(&source);
+                arc && arc->distance(contact) > tolerance(contact))
+                return Status::conflict;
+            dest = old + (contact - foot);
+        } else if ((kind == "pointOn" && std::holds_alternative<Node>(target)) ||
+                   (kind == "tangent" && c)) {
+            Point contact;
             if (b) {
                 auto v = b->end - b->start;
                 auto t = (old - b->start).dot(v) / v.dot(v);
                 if (c && (t < 0 || t > 1))
                     return Status::conflict;
-                dest = b->start + v * std::clamp(t, 0., 1.);
+                contact = dest = b->start + v * std::clamp(t, 0., 1.);
                 if (c) {
                     Point normal{-v.y, v.x};
                     dest = dest +
                            normal * ((normal.dot(old - dest) < 0 ? -1 : 1) * c->radius / v.norm());
                 }
-            } else if (d && std::holds_alternative<Circle>(source)) {
+            } else if (d) {
                 auto delta = old - d->center;
                 if (delta.norm() <= tolerance(old))
+                    return Status::conflict;
+                contact = d->center + delta * (d->radius / delta.norm());
+                if (auto arc = std::get_if<Arc>(&source);
+                    arc && arc->distance(contact) > tolerance(contact))
                     return Status::conflict;
                 dest = d->center + delta * ((d->radius + (c ? c->radius : 0)) / delta.norm());
             } else
                 return Status::unsupported;
+            if (auto arc = std::get_if<Arc>(&target);
+                arc && arc->distance(old + (contact - dest)) > tolerance(contact))
+                return Status::conflict;
         } else
             return Status::unsupported;
         if ((dest - old).norm() <= tolerance(old))

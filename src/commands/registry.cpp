@@ -694,15 +694,21 @@ static Obj buildCommands() {
           {"expression", text()},
           {"action", choice({"set", "remove"})}},
          {{"kind", "length"}, {"expression", "2 * (1 in + 4.6 mm)"}, {"action", "set"}});
-    edit("constraint.link", "Link geometry",
-         "Entity follows other. One incoming link per target. Coincident aligns anchors to the "
-         "source line end or source anchor. Midpoint uses a source line. PointOn and external "
-         "tangent use a segment or circle. Remove needs the matching relation.",
-         {{"other", target},
-          {"kind", choice({"parallel", "perpendicular", "coincident", "equal", "concentric",
-                           "midpoint", "pointOn", "tangent"})},
-          {"action", choice({"set", "remove"})}},
-         {{"other", "e2"}, {"kind", "parallel"}, {"action", "set"}});
+    edit(
+        "constraint.link", "Link geometry",
+        "Entity follows other. One incoming link per target. Coincident aligns anchors to the "
+        "source line end or source anchor. Midpoint uses a source line. PointOn and external "
+        "tangent require contact on the actual segment, circle or arc. Offset between points needs "
+        "dimensions with length, signed distanceX, distanceY in mm or angle in radians from other "
+        "to entity. Choose independent values. Remove needs the matching relation and dimensions.",
+        {{"other", target},
+         {"kind", choice({"parallel", "perpendicular", "coincident", "equal", "concentric",
+                          "midpoint", "pointOn", "tangent", "offset"})},
+         {"action", choice({"set", "remove"})}},
+        {{"other", "e2"}, {"kind", "parallel"}, {"action", "set"}});
+    options("constraint.link",
+            {{"dimensions",
+              object({{"length", n}, {"distanceX", n}, {"distanceY", n}, {"angle", n}})}});
     edit("constraint.set", "Driving constraint",
          "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in "
          "radians from -2π to 2π. Use positive width or height on a rectangle, or radius or "

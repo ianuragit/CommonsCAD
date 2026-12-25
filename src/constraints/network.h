@@ -6,6 +6,7 @@ namespace cad::sketch {
 struct Relation {
     int source;
     std::string kind;
+    Drivers dimensions{};
     bool operator==(const Relation &) const = default;
 };
 struct Network {

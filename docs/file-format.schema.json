@@ -356,6 +356,33 @@
                     ],
                     "type": "string"
                   },
+                  "dimensions": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "angle": {
+                        "maximum": 1000000000,
+                        "minimum": -1000000000,
+                        "type": "number"
+                      },
+                      "distanceX": {
+                        "maximum": 1000000000,
+                        "minimum": -1000000000,
+                        "type": "number"
+                      },
+                      "distanceY": {
+                        "maximum": 1000000000,
+                        "minimum": -1000000000,
+                        "type": "number"
+                      },
+                      "length": {
+                        "maximum": 1000000000,
+                        "minimum": -1000000000,
+                        "type": "number"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
                   "entity": {
                     "oneOf": [
                       {
@@ -388,7 +415,8 @@
                       "concentric",
                       "midpoint",
                       "pointOn",
-                      "tangent"
+                      "tangent",
+                      "offset"
                     ],
                     "type": "string"
                   },

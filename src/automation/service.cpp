@@ -354,7 +354,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                             }
                             auto boundaryBefore = second->shape;
                             if (name == "constraint.link") {
-                                sketch::Relation next{other, args["kind"].toString().toStdString()};
+                                auto next = relation(other, args);
                                 if (args["action"] == "remove") {
                                     require(net.links.contains(id) && net.links.at(id) == next,
                                             "kind");

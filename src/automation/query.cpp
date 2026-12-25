@@ -257,8 +257,7 @@ Obj DocumentService::query(Obj q) const {
                 auto &net = drawing.drafting().network;
                 if (net.links.contains(e.id)) {
                     auto &link = net.links.at(e.id);
-                    item["link"] = Obj{{"other", identifier(link.source)},
-                                       {"kind", QString::fromStdString(link.kind)}};
+                    item["link"] = linkData(link);
                     item.remove("degreesOfFreedom");
                     item["status"] = "linked";
                 }
