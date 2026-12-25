@@ -107,3 +107,9 @@ Query fillets with two ordered IDs and a positive radius. Solutions are tangent 
 **Save annotation style** stores a named set of settings for reuse. Set preset on a creation command to apply a snapshot, then supply style to override individual settings. Redefining a preset affects future labels. Plain text and leaders use only the applicable text options.
 
 Use **Edit hatch** to change an existing fill without breaking its references. Boundary loops may include bulged arcs. Nested, mutually disjoint loops toggle between holes and islands by containment depth. Up to 64 interior loops and 1,024 total boundary edges are allowed.
+
+### Symbols and instance labels
+
+Open Draw → Symbol library with Ctrl+Shift+B or choose `block.define` in Commands. The Symbol library offers an earth ground, a 900 mm door swing, a 10 mm across-flats hex head and an editable 150 × 30 mm drawing title. Selecting a template fills the fields and shows a preview. Change the name before applying if you want to keep an existing definition. Use `draw.block` to insert it, setting position, scale and rotation. These examples are schematic and carry no manufacturing or standards certification.
+
+Each definition can have up to 32 named text attributes. The title template uses Title, Number, Scale and Revision. Select an insertion, choose `modify.attribute` and set a tag and value. Reset removes an override so the instance follows the definition again. Removing a tag that still has overrides fails. Reset those values first. Exploding a block turns its current labels into independent text. Keep the native drawing for editable attributes. The DXF writer rejects attributed definitions.

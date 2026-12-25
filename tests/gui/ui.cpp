@@ -369,6 +369,27 @@ class Ui : public QObject {
         enter("3,4");
         QCOMPARE(list->count(), 5);
     }
+    void symbolLibrary() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QTimer::singleShot(0, &w, [&] {
+            auto dialog = w.findChild<QDialog *>("palette");
+            QTimer::singleShot(2000, dialog, &QDialog::reject);
+            auto box = dialog->findChild<QComboBox *>("palette.symbol");
+            QVERIFY(box);
+            auto preview = dialog->findChild<QLabel *>("palette.preview");
+            for (int i = 1; i < box->count(); i++) {
+                box->setCurrentIndex(i);
+                QVERIFY(!preview->isHidden());
+                QVERIFY(!preview->pixmap().isNull());
+            }
+            QCOMPARE(box->count(), 5);
+            QCOMPARE(dialog->findChild<QLineEdit *>("palette.name")->text(), "Drawing title");
+            dialog->reject();
+        });
+        w.findChild<QAction *>("library.open")->trigger();
+    }
     void exportPermission() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

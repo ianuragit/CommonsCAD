@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <map>
 #include <memory>
 #include <numbers>
 #include <optional>
@@ -447,6 +448,7 @@ struct Block {
     Point position;
     double angle = 0, scale = 1;
     std::shared_ptr<const BlockContents> resolved;
+    std::map<std::string, std::string> attributes;
     bool valid() const {
         return !name.empty() && position.valid() && std::abs(angle) <= fullTurn && scale > 0 &&
                scale <= 1e6;

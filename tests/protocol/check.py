@@ -315,6 +315,8 @@ def get_previews(use_mcp, fixture_name, names):
             lines = [dict(command="draw.line", args=dict(start=[0,0],end=[40,0])),
                      dict(command="draw.line", args=dict(start=[x,0 if fixture_name=="modify.join" else -10],end=[x,40]))]
             send("cad_batch",dict(params, commands=lines))
+        elif fixture_name == "draw.block":
+            send("cad_batch",dict(params,commands=[registry["block.define"]["example"],registry["draw.block"]["example"]]))
         elif fixture_name == "draw.hatch":
             outer = dict(registry["draw.rectangle"]["example"], **{"as":"boundary"})
             hatch = dict(command="draw.hatch",args=dict(entity={"ref":"boundary.entityId"},pattern="section",holes=[]))
@@ -451,3 +453,19 @@ with tempfile.TemporaryDirectory() as folder:
         assert tool("cad_query",api=1,doc=doc,query="entities",group="Axes")["data"]["total"] == 2
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
+
+# Replay the documented template workflow through a fresh headless client.
+with subprocess.Popen([cli, "serve", "--stdio", *grant],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    title = rpc("cad_guide", {"uri":"cadapp://symbols/title"})["result"]["data"]
+    steps = [title,
+             {"command":"draw.block","as":"title","args":{"name":"Drawing title","position":[0,0],"scale":1,"angle":0}},
+             {"command":"modify.attribute","args":{"entity":{"ref":"title.entityId"},"tag":"Revision","action":"set","value":"B"}}]
+    reply = rpc("cad_batch", dict(api=1,doc="d1",requestId="title",mode="commit",baseRev=0,commands=steps))
+    assert reply["result"]["ok"], reply
+    query = dict(api=1,doc="d1",query="entities",fields=["name","attributes","parts"])
+    item = rpc("cad_query", query)["result"]["data"]["items"][0]
+    assert item["name"]=="Drawing title" and item["attributes"]==[dict(tag="Revision",value="B")]
+    assert any(p.get("text")=="B" for p in item["parts"])
+    proc.stdin.close()
+    assert proc.wait(timeout=5)==0

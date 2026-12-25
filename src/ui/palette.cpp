@@ -1,4 +1,5 @@
 #include "palette.h"
+#include "commands/symbols.h"
 #include "render/paint.h"
 #include <QPlainTextEdit>
 #include <QtWidgets>
@@ -203,6 +204,50 @@ void Palette::populate() {
         if (auto buddy = qobject_cast<QLabel *>(fields->labelForField(field)))
             buddy->setBuddy(field);
     }
+    if (id == "block.define") {
+        auto library = symbols();
+        auto box = new QComboBox;
+        box->setObjectName("palette.symbol");
+        box->setAccessibleName(tr("Symbol library"));
+        box->addItem(tr("Custom definition"));
+        for (auto key : library.keys()) {
+            auto args = library[key].toObject()["args"].toObject();
+            box->addItem(args["name"].toString(), args);
+        }
+        fields->insertRow(0, tr("Symbol library"), box);
+        connect(box, &QComboBox::currentIndexChanged, this, [this, box](int index) {
+            if (index == 0)
+                return;
+            auto args = box->currentData().toJsonObject();
+            for (QString key : {"name", "base", "members", "attributes"}) {
+                auto edit = findChild<QLineEdit *>("palette." + key);
+                auto value = args.value(key);
+                edit->setText(
+                    value.isArray()
+                        ? QString::fromUtf8(
+                              QJsonDocument(value.toArray()).toJson(QJsonDocument::Compact))
+                        : value.toString());
+            }
+            feedback->clear();
+            previewImage->hide();
+            DocumentService sample;
+            Session session{true, true};
+            auto block = Obj{{"command", "block.define"}, {"args", args}};
+            auto insert = Obj{
+                {"command", "draw.block"},
+                {"args",
+                 Obj{{"name", args["name"]}, {"position", Arr{0, 0}}, {"scale", 1}, {"angle", 0}}}};
+            auto reply = sample.call(session, "cad_batch",
+                                     {{"api", 1},
+                                      {"doc", "d1"},
+                                      {"requestId", "preview"},
+                                      {"mode", "commit"},
+                                      {"baseRev", 0},
+                                      {"commands", Arr{block, insert}}});
+            if (reply["ok"].toBool())
+                showPreview(sample.model(), sample.model().entities());
+        });
+    }
 }
 void Palette::showPreview(const Document &model, const std::vector<Entity> &items) {
     std::optional<Box> box;
@@ -251,6 +296,8 @@ void Palette::apply(bool preview) {
     for (int i = 0; i < fields->rowCount(); ++i) {
         auto field = fields->itemAt(i, QFormLayout::FieldRole)->widget();
         auto key = field->property("key").toString(), kind = field->property("kind").toString();
+        if (key.isEmpty())
+            continue;
         if (auto box = qobject_cast<QCheckBox *>(field))
             args[key] = box->isChecked();
         else if (auto menu = qobject_cast<QComboBox *>(field))

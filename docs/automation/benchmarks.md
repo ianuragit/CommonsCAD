@@ -13,11 +13,11 @@ Cold discovery counts initialization, initialized notification, tools/list and c
 
 ## Linux release measurement
 
-The staged Linux x64 harness took 2.10 seconds including local validation and token counting. The checks passed with zero images and zero retries.
+The staged Linux x64 harness took 2.40 seconds including local validation and token counting. The checks passed with zero images and zero retries.
 
 | Exchange | Bytes | Reference tokens | Token budget |
 |---|---:|---:|---:|
-| Cold discovery | 9,145 | 2,252 | 6,000 |
+| Cold discovery | 9,335 | 2,302 | 6,000 |
 | Compact guide reply | 1,497 | 361 | 1,200 |
 | 100,000-entity summary reply | 477 | 174 | 1,000 |
 | Simple edit reply | 304 | 98 | 250 |

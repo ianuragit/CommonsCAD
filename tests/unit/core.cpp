@@ -307,7 +307,18 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
             step["requestId"] = QString::number(rev);
             return service.call(session, "cad_execute", step);
         };
-        if (name == "modify.hatch") {
+        if (name == "modify.attribute") {
+            REQUIRE(service
+                        .call(session, "cad_batch",
+                              {{"api", 1},
+                               {"doc", "d1"},
+                               {"mode", "commit"},
+                               {"requestId", "setup"},
+                               {"baseRev", 0},
+                               {"commands", Arr{schema("block.define").value("example"),
+                                                schema("draw.block").value("example")}}})["ok"]
+                        .toBool());
+        } else if (name == "modify.hatch") {
             auto outer = schema("draw.rectangle").value("example").toObject();
             outer["as"] = "boundary";
             auto hatch = schema("draw.hatch").value("example").toObject(),
@@ -1112,4 +1123,55 @@ TEST_CASE("fresh file grants expire on replacement and revocation") {
     CHECK(QFileInfo::exists(root.filePath("real/drawing.cad2d")));
     CHECK_FALSE(QFileInfo::exists(root.filePath("drawing.cad2d")));
 #endif
+}
+
+TEST_CASE("instance attributes rotate, scale and reset independently of the block definition") {
+    DocumentService service;
+    Session owner{true, true};
+    auto batch = [&](Arr steps) {
+        return service.call(owner, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"baseRev", service.model().revision()},
+                             {"requestId", uuid()},
+                             {"mode", "commit"},
+                             {"commands", steps}});
+    };
+    auto def = schema("block.define")["example"].toObject();
+    auto ref = schema("draw.block")["example"].toObject();
+    auto args = ref["args"].toObject();
+    args["angle"] = fullTurn / 4;
+    args["scale"] = 2;
+    args["attributes"] = Arr{Obj{{"tag", "ID"}, {"value", "M12"}}};
+    auto rotated = Obj{{"command", "draw.block"}, {"args", args}};
+    REQUIRE(batch({def, ref, rotated})["ok"].toBool());
+    auto label = [&](int i) {
+        return std::get<Annotation>(
+            std::get<Block>(service.model().entities()[i].shape).resolved->parts.back());
+    };
+    CHECK(label(0).text == "P1");
+    CHECK(label(1).text == "M12");
+    CHECK(label(1).height == 4);
+    CHECK(label(1).rotation == fullTurn / 4);
+    CHECK((label(1).position - Point{6, 0}).norm() < 1e-8);
+    auto initial = service.native();
+    auto edit = [](QString tag, QString action) {
+        return Obj{
+            {"command", "modify.attribute"},
+            {"args", Obj{{"tag", tag}, {"action", action}, {"value", "M16"}, {"entity", "e2"}}}};
+    };
+    CHECK(batch({edit("missing", "set")})["error"].toObject()["code"] == "BLOCK_REFERENCE");
+    auto replacement = def["args"].toObject();
+    replacement.remove("attributes");
+    def["args"] = replacement;
+    CHECK(batch({def})["error"].toObject()["code"] == "BLOCK_REFERENCE");
+    CHECK(service.native() == initial);
+    REQUIRE(batch({edit("ID", "set")})["ok"].toBool());
+    CHECK(label(0).text == "P1");
+    CHECK(label(1).text == "M16");
+    REQUIRE(batch({edit("ID", "reset")})["ok"].toBool());
+    CHECK(label(1).text == "P1");
+    auto explode = Obj{{"command", "modify.explode"}, {"args", Obj{{"entity", "e2"}}}};
+    REQUIRE(batch({explode})["ok"].toBool());
+    CHECK(std::get<Annotation>(service.model().entities().back().shape).text == "P1");
 }

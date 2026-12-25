@@ -455,6 +455,7 @@ QByteArray writeDxf(const Document &document, int version) {
         put(0, "SECTION");
         put(2, "BLOCKS");
         for (auto &[name, definition] : document.drafting().blocks) {
+            require(definition->attributes.empty(), QString::fromStdString(name), "LOSSY_EXPORT");
             auto label = QByteArray::fromStdString(name);
             require(std::all_of(label.begin(), label.end(),
                                 [](unsigned char c) {

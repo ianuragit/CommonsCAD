@@ -890,6 +890,10 @@ Window::Window(bool enableRecovery)
         refresh();
     };
     action(draw, "palette.open", tr("Commands"), QKeySequence("Ctrl+K"), [=] { openPalette({}); });
+    auto library = draw->addAction(tr("Symbol library"));
+    library->setObjectName("library.open");
+    library->setShortcut(QKeySequence("Ctrl+Shift+B"));
+    connect(library, &QAction::triggered, this, [=] { openPalette("block.define"); });
     auto advanced = menuBar()->addMenu(tr("&Tools"));
     for (auto cmd : commands().keys()) {
         auto rule = schema(cmd);

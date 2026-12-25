@@ -96,11 +96,19 @@ inline Obj annotationData(const Annotation &a) {
     return row;
 }
 inline Obj parameters(const Shape &shape) {
-    if (auto b = std::get_if<Block>(&shape))
-        return {{"name", QString::fromStdString(b->name)},
-                {"position", xy(b->position)},
-                {"angle", b->angle},
-                {"scale", b->scale}};
+    if (auto b = std::get_if<Block>(&shape)) {
+        Obj item{{"name", QString::fromStdString(b->name)},
+                 {"position", xy(b->position)},
+                 {"angle", b->angle},
+                 {"scale", b->scale}};
+        Arr attributes;
+        for (auto &[tag, value] : b->attributes)
+            attributes.append(Obj{{"tag", QString::fromStdString(tag)},
+                                  {"value", QString::fromStdString(value)}});
+        if (!attributes.empty())
+            item["attributes"] = attributes;
+        return item;
+    }
     if (auto c = std::get_if<Construction>(&shape))
         return {{"start", xy(c->start)}, {"end", xy(c->end)}};
     if (auto a = std::get_if<Annotation>(&shape))
@@ -257,6 +265,15 @@ inline Shape construct(QString command, Obj args) {
         checkLayer(args["name"].toString());
         shape = Block{args["name"].toString().toStdString(), point(args["position"]),
                       args["angle"].toDouble(), args["scale"].toDouble()};
+        auto &attributes = std::get<Block>(shape).attributes;
+        for (auto v : args.value("attributes").toArray()) {
+            auto row = v.toObject();
+            require(attributes
+                        .emplace(row["tag"].toString().toStdString(),
+                                 row["value"].toString().toStdString())
+                        .second,
+                    "attributes.tag");
+        }
     } else if (command == "draw.line")
         shape = Line{point(args["start"]), point(args["end"])};
     else if (command == "draw.point")

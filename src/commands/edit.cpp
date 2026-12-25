@@ -5,6 +5,16 @@ namespace cad {
 EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layers &layers) {
     EditResult result;
     auto &shape = entity.shape;
+    if (name == "modify.attribute") {
+        auto b = std::get_if<Block>(&shape);
+        require(b, "entity", "UNSUPPORTED_ENTITY");
+        auto tag = args["tag"].toString().toStdString();
+        if (args["action"] == "set")
+            b->attributes[tag] = args["value"].toString().toStdString();
+        else
+            require(b->attributes.erase(tag) == 1, "tag");
+        return result;
+    }
     if (name == "modify.hatch") {
         auto mark = std::get_if<Annotation>(&shape);
         require(mark && mark->type == "hatch", "entity", "UNSUPPORTED_ENTITY");

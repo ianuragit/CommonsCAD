@@ -1,4 +1,5 @@
 #include "registry.h"
+#include "symbols.h"
 namespace cad {
 Obj type(QString name) { return {{"type", name}}; }
 Obj object(Obj props, Arr required) {
@@ -193,11 +194,18 @@ static Obj buildCommands() {
           {"side", "left"}});
     form(
         "block.define", "Define or edit block",
-        "Supply a base point and 1–128 native geometric members without layer or ID. Nested blocks "
-        "must exist. Replacing the definition updates all instances. Query blocks for definitions.",
+        "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a "
+        "base point and 1–128 native geometric members without layer or ID. Nested blocks "
+        "must exist. Optional attributes declare tag, default value, position, height and rotation "
+        "in radians. Replacing the definition updates all instances. Query blocks for definitions.",
         {{"name", text()}, {"base", p}, {"members", arrayOf(type("object"), 1, 128)}},
         {{"name", "Pin"},
          {"base", o},
+         {"attributes", Arr{Obj{{"tag", "ID"},
+                                {"position", Arr{0, 7}},
+                                {"height", 2},
+                                {"rotation", 0},
+                                {"value", "P1"}}}},
          {"members", Arr{Obj{{"type", "circle"}, {"center", o}, {"radius", 5}},
                          Obj{{"type", "line"}, {"start", Arr{-6, 0}}, {"end", Arr{6, 0}}}}}});
     form("block.capture", "Block from selection",
@@ -217,7 +225,8 @@ static Obj buildCommands() {
          {{"name", text()}}, {{"name", "Pin"}});
     form("draw.block", "Insert block",
          "Choose an existing block, world insertion point, positive scale and counterclockwise "
-         "rotation in radians. Members inherit the insertion layer.",
+         "rotation in radians. Members inherit the insertion layer. Supply tag and value pairs in "
+         "attributes to override defaults.",
          {{"name", text()}, {"position", p}, {"angle", n}, {"scale", n}},
          {{"name", "Pin"}, {"position", a}, {"angle", 0}, {"scale", 1}}, true);
     for (QString id : {"block.define", "block.capture", "block.duplicate", "block.rename",
@@ -496,6 +505,14 @@ static Obj buildCommands() {
         rule["inputSchema"] = input;
         result[id] = rule;
     };
+    auto attr = Obj{{"tag", text()}, {"value", text()}};
+    options("draw.block", {{"attributes", arrayOf(object(attr, {"tag", "value"}), 1, 32)}});
+    attr["position"] = p;
+    attr["height"] = sizeRule;
+    attr["rotation"] = n;
+    options("block.define",
+            {{"attributes",
+              arrayOf(object(attr, {"tag", "value", "height", "position", "rotation"}), 1, 32)}});
     form("style.define", "Save annotation style",
          "Name an annotation style. Supply its display settings as a JSON object. Choose this "
          "preset on a new label or dimension. Later edits to the preset leave existing labels "
@@ -632,6 +649,11 @@ static Obj buildCommands() {
             " e1.";
         result[name] = definition;
     };
+    edit("modify.attribute", "Block attribute",
+         "Choose a block reference and a tag declared on its definition. Set its text for this "
+         "instance only. Reset restores the default and ignores value.",
+         {{"action", choice({"set", "reset"})}, {"tag", text()}, {"value", text()}},
+         {{"action", "set"}, {"tag", "ID"}, {"value", "P2"}}, "draw.block");
     edit("modify.hatch", "Edit hatch",
          "Select an associative hatch. Set the solid or section pattern, world origin, angle in "
          "radians and spacing in mm. Existing boundary links remain.",
@@ -830,7 +852,7 @@ static Obj buildCommands() {
             errors.append("DISCONNECTED");
         if (key == "edit.paste")
             errors.append("INCOMPLETE_SELECTION");
-        if (key.startsWith("block.") || key == "draw.block") {
+        if (key.startsWith("block.") || key == "draw.block" || key == "modify.attribute") {
             errors.append("BLOCK_REFERENCE");
             errors.append("BLOCK_CYCLE");
         }
@@ -911,64 +933,64 @@ static Obj buildTools() {
              {{"action", choice({"undo", "redo"})}, {"undoId", text()}});
     add("cad_query",
         "Inspect summary, projected entities, measurements, history or incremental changes.",
-        object(
-            {{"api", api},
-             {"doc", text()},
-             {"query", choice({"summary", "entities", "measure", "changes", "history", "layers",
-                               "ui_state", "selection", "intersections", "fillets", "constraints",
-                               "region", "drafting", "blocks", "fragment"})},
-             {"baseRev", revision},
-             {"since", revision},
-             {"layer", text()},
-             {"block", text()},
-             {"group", text()},
-             {"color", text()},
-             {"pattern", text()},
-             {"visible", type("boolean")},
-             {"window", choice({"contain", "cross"})},
-             {"radius", Obj{{"type", "number"}, {"minimum", 1e-8}, {"maximum", 1e9}}},
-             {"ids", arrayOf(text(), 1, 100)},
-             {"type", choice({"block",
-                              "ray",
-                              "xline",
-                              "line",
-                              "circle",
-                              "rectangle",
-                              "point",
-                              "arc",
-                              "polyline",
-                              "ellipse",
-                              "spline",
-                              "text",
-                              "hatch",
-                              "dimension.horizontal",
-                              "dimension.vertical",
-                              "dimension.aligned",
-                              "dimension.radius",
-                              "dimension.diameter",
-                              "leader",
-                              "centerMark",
-                              "holeCallout",
-                              "dimension.baseline",
-                              "dimension.continued",
-                              "dimension.angle",
-                              "dimension.rotated",
-                              "dimension.ordinateX",
-                              "dimension.ordinateY",
-                              "dimension.angular",
-                              "dimension.arcLength"})},
-             {"bounds", arrayOf(pointRule(), 2, 2)},
-             {"fields",
-              arrayOf(choice({"id",       "type",   "layer",       "start",    "end",    "center",
-                              "radius",   "bounds", "midpoint",    "min",      "max",    "features",
-                              "position", "sweep",  "startAngle",  "vertices", "bulges", "controls",
-                              "weights",  "knots",  "constraints", "degree",   "closed", "rx",
-                              "ry",       "angle",  "name",        "scale",    "parts"}),
-                      1, 15)},
-             {"cursor", text()},
-             {"limit", Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}},
-             {"bytes", Obj{{"type", "integer"}, {"minimum", 128}, {"maximum", 8192}}}},
-            {"api", "doc", "query"}));
+        object({{"api", api},
+                {"doc", text()},
+                {"query", choice({"summary", "entities", "measure", "changes", "history", "layers",
+                                  "ui_state", "selection", "intersections", "fillets",
+                                  "constraints", "region", "drafting", "blocks", "fragment"})},
+                {"baseRev", revision},
+                {"since", revision},
+                {"layer", text()},
+                {"block", text()},
+                {"group", text()},
+                {"color", text()},
+                {"pattern", text()},
+                {"visible", type("boolean")},
+                {"window", choice({"contain", "cross"})},
+                {"radius", Obj{{"type", "number"}, {"minimum", 1e-8}, {"maximum", 1e9}}},
+                {"ids", arrayOf(text(), 1, 100)},
+                {"type", choice({"block",
+                                 "ray",
+                                 "xline",
+                                 "line",
+                                 "circle",
+                                 "rectangle",
+                                 "point",
+                                 "arc",
+                                 "polyline",
+                                 "ellipse",
+                                 "spline",
+                                 "text",
+                                 "hatch",
+                                 "dimension.horizontal",
+                                 "dimension.vertical",
+                                 "dimension.aligned",
+                                 "dimension.radius",
+                                 "dimension.diameter",
+                                 "leader",
+                                 "centerMark",
+                                 "holeCallout",
+                                 "dimension.baseline",
+                                 "dimension.continued",
+                                 "dimension.angle",
+                                 "dimension.rotated",
+                                 "dimension.ordinateX",
+                                 "dimension.ordinateY",
+                                 "dimension.angular",
+                                 "dimension.arcLength"})},
+                {"bounds", arrayOf(pointRule(), 2, 2)},
+                {"fields",
+                 arrayOf(choice({"id",       "type",        "layer",    "start",      "end",
+                                 "center",   "radius",      "bounds",   "midpoint",   "min",
+                                 "max",      "features",    "position", "sweep",      "startAngle",
+                                 "vertices", "bulges",      "controls", "attributes", "weights",
+                                 "knots",    "constraints", "degree",   "closed",     "rx",
+                                 "ry",       "angle",       "name",     "scale",      "parts"}),
+                         1, 15)},
+                {"cursor", text()},
+                {"limit", Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}},
+                {"bytes", Obj{{"type", "integer"}, {"minimum", 128}, {"maximum", 8192}}}},
+               {"api", "doc", "query"}));
     return out;
 }
 Obj tools() {
@@ -982,6 +1004,9 @@ Obj schema(QString name) {
 }
 Obj resources() {
     Obj r;
+    auto library = symbols();
+    for (auto key : library.keys())
+        r["cadapp://symbols/" + key] = library.value(key);
     r["cadapp://guide/start"] = Obj{{"instructions", guide()}};
     r["cadapp://guide/capabilities"] = Obj{{"api", 1},
                                            {"version", CAD_VERSION},
@@ -1013,30 +1038,32 @@ Obj resources() {
                       "action set and value 120. Preview then commit at current baseRev."},
             {"verify", "Query constraints and measure. If fixed, request approval to remove the "
                        "fixed driver first."}};
-    r["cadapp://ui/map"] = Obj{{"automation.open", "Help > Automation & integration"},
-                               {"help.context", "F1"},
-                               {"canvas", "Model space"},
-                               {"command.input", "Ctrl+L"},
-                               {"entities.list", "Entities"},
-                               {"properties", "Exact geometry"},
-                               {"view.fit", "Ctrl+0"},
-                               {"layer.set", "New layer"},
-                               {"modify.move", "Move selected"},
-                               {"draw.rectangle", "REC"},
-                               {"draw.line", "L"},
-                               {"draw.point", "P"},
-                               {"draw.arc", "A"},
-                               {"draw.circle", "C"},
-                               {"snap.toggle", "F3"},
-                               {"connection.start", "Connect external tools"},
-                               {"connection.export", "Allow one new export"},
-                               {"connection.activity", "Review local activity"},
-                               {"connection.clear", "Clear local activity"},
-                               {"connection.copy", "Copy connection configuration"},
-                               {"connection.inspect", "Approve inspection"},
-                               {"connection.edit", "Approve inspection and drawing edits"},
-                               {"view.constraints", "Show sketch constraints"},
-                               {"connection.stop", "Stop automation"}};
+    r["cadapp://ui/map"] =
+        Obj{{"automation.open", "Help > Automation & integration"},
+            {"help.context", "F1"},
+            {"canvas", "Model space"},
+            {"command.input", "Ctrl+L"},
+            {"entities.list", "Entities"},
+            {"properties", "Exact geometry"},
+            {"view.fit", "Ctrl+0"},
+            {"layer.set", "New layer"},
+            {"modify.move", "Move selected"},
+            {"draw.rectangle", "REC"},
+            {"draw.line", "L"},
+            {"draw.point", "P"},
+            {"draw.arc", "A"},
+            {"draw.circle", "C"},
+            {"snap.toggle", "F3"},
+            {"connection.start", "Connect external tools"},
+            {"library.open", "Symbol library, Ctrl+Shift+B, choose palette.symbol"},
+            {"connection.export", "Allow one new export"},
+            {"connection.activity", "Review local activity"},
+            {"connection.clear", "Clear local activity"},
+            {"connection.copy", "Copy connection configuration"},
+            {"connection.inspect", "Approve inspection"},
+            {"connection.edit", "Approve inspection and drawing edits"},
+            {"view.constraints", "Show sketch constraints"},
+            {"connection.stop", "Stop automation"}};
     auto map = r["cadapp://ui/map"].toObject();
     map["selection.group"] = "Edit > Select group";
     map["view.recall"] = "View > Recall named view";

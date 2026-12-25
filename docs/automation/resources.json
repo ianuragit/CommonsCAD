@@ -2386,6 +2386,18 @@
     ],
     "example": {
       "args": {
+        "attributes": [
+          {
+            "height": 2,
+            "position": [
+              0,
+              7
+            ],
+            "rotation": 0,
+            "tag": "ID",
+            "value": "P1"
+          }
+        ],
         "base": [
           0,
           0
@@ -2419,6 +2431,54 @@
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "attributes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "height": {
+                "maximum": 10000,
+                "minimum": 0.001,
+                "type": "number"
+              },
+              "position": {
+                "items": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "maxItems": 2,
+                "minItems": 2,
+                "type": "array"
+              },
+              "rotation": {
+                "maximum": 1000000000,
+                "minimum": -1000000000,
+                "type": "number"
+              },
+              "tag": {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag",
+              "value",
+              "height",
+              "position",
+              "rotation"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "base": {
           "items": {
             "maximum": 1000000000,
@@ -2450,7 +2510,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Replacing the definition updates all instances. Query blocks for definitions.",
+    "instructions": "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
     "name": "block.define",
     "native": false,
     "outputSchema": {
@@ -3225,6 +3285,31 @@
           "minimum": -1000000000,
           "type": "number"
         },
+        "attributes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "tag": {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              "value": {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tag",
+              "value"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "minItems": 1,
+          "type": "array"
+        },
         "layer": {
           "maxLength": 96,
           "minLength": 1,
@@ -3259,7 +3344,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Choose an existing block, world insertion point, positive scale and counterclockwise rotation in radians. Members inherit the insertion layer.",
+    "instructions": "Choose an existing block, world insertion point, positive scale and counterclockwise rotation in radians. Members inherit the insertion layer. Supply tag and value pairs in attributes to override defaults.",
     "name": "draw.block",
     "native": true,
     "outputSchema": {
@@ -7235,6 +7320,107 @@
     "units": "mm",
     "version": 1
   },
+  "cadapp://command/modify.attribute": {
+    "effect": "Choose a block reference and a tag declared on its definition. Set its text for this instance only. Reset restores the default and ignores value.",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT",
+      "BLOCK_REFERENCE",
+      "BLOCK_CYCLE",
+      "CONSTRAINT_CONFLICT"
+    ],
+    "example": {
+      "args": {
+        "action": "set",
+        "entity": "e1",
+        "tag": "ID",
+        "value": "P2"
+      },
+      "command": "modify.attribute"
+    },
+    "fixture": "draw.block",
+    "form": "Block attribute",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "set",
+            "reset"
+          ],
+          "type": "string"
+        },
+        "entity": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "tag": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "entity",
+        "tag",
+        "value"
+      ],
+      "type": "object"
+    },
+    "instructions": "Choose a block reference and a tag declared on its definition. Set its text for this instance only. Reset restores the default and ignores value.",
+    "name": "modify.attribute",
+    "native": false,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Use an unlocked entity ID or earlier batch reference. Example assumes draw.block e1.",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
   "cadapp://command/modify.bulge": {
     "effect": "Enter a zero-based segment index and signed tan(sweep/4). Use zero for a straight segment.",
     "errors": [
@@ -10586,6 +10772,7 @@
       "modify.align",
       "modify.annotation",
       "modify.array",
+      "modify.attribute",
       "modify.bulge",
       "modify.chamfer",
       "modify.close",
@@ -13016,6 +13203,18 @@
         ],
         "example": {
           "args": {
+            "attributes": [
+              {
+                "height": 2,
+                "position": [
+                  0,
+                  7
+                ],
+                "rotation": 0,
+                "tag": "ID",
+                "value": "P1"
+              }
+            ],
             "base": [
               0,
               0
@@ -13049,6 +13248,54 @@
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
+            "attributes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "height": {
+                    "maximum": 10000,
+                    "minimum": 0.001,
+                    "type": "number"
+                  },
+                  "position": {
+                    "items": {
+                      "maximum": 1000000000,
+                      "minimum": -1000000000,
+                      "type": "number"
+                    },
+                    "maxItems": 2,
+                    "minItems": 2,
+                    "type": "array"
+                  },
+                  "rotation": {
+                    "maximum": 1000000000,
+                    "minimum": -1000000000,
+                    "type": "number"
+                  },
+                  "tag": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tag",
+                  "value",
+                  "height",
+                  "position",
+                  "rotation"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
             "base": {
               "items": {
                 "maximum": 1000000000,
@@ -13080,7 +13327,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Replacing the definition updates all instances. Query blocks for definitions.",
+        "instructions": "Choose a symbol template or read cadapp://symbols/ground, hex, door or title. Supply a base point and 1\u2013128 native geometric members without layer or ID. Nested blocks must exist. Optional attributes declare tag, default value, position, height and rotation in radians. Replacing the definition updates all instances. Query blocks for definitions.",
         "name": "block.define",
         "native": false,
         "outputSchema": {
@@ -13855,6 +14102,31 @@
               "minimum": -1000000000,
               "type": "number"
             },
+            "attributes": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "tag": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "value": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "tag",
+                  "value"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32,
+              "minItems": 1,
+              "type": "array"
+            },
             "layer": {
               "maxLength": 96,
               "minLength": 1,
@@ -13889,7 +14161,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Choose an existing block, world insertion point, positive scale and counterclockwise rotation in radians. Members inherit the insertion layer.",
+        "instructions": "Choose an existing block, world insertion point, positive scale and counterclockwise rotation in radians. Members inherit the insertion layer. Supply tag and value pairs in attributes to override defaults.",
         "name": "draw.block",
         "native": true,
         "outputSchema": {
@@ -17865,6 +18137,107 @@
         "units": "mm",
         "version": 1
       },
+      "modify.attribute": {
+        "effect": "Choose a block reference and a tag declared on its definition. Set its text for this instance only. Reset restores the default and ignores value.",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT",
+          "BLOCK_REFERENCE",
+          "BLOCK_CYCLE",
+          "CONSTRAINT_CONFLICT"
+        ],
+        "example": {
+          "args": {
+            "action": "set",
+            "entity": "e1",
+            "tag": "ID",
+            "value": "P2"
+          },
+          "command": "modify.attribute"
+        },
+        "fixture": "draw.block",
+        "form": "Block attribute",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "set",
+                "reset"
+              ],
+              "type": "string"
+            },
+            "entity": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "tag": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "value": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "action",
+            "entity",
+            "tag",
+            "value"
+          ],
+          "type": "object"
+        },
+        "instructions": "Choose a block reference and a tag declared on its definition. Set its text for this instance only. Reset restores the default and ignores value.",
+        "name": "modify.attribute",
+        "native": false,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entityId": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "entityId"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Use an unlocked entity ID or earlier batch reference. Example assumes draw.block e1.",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
       "modify.bulge": {
         "effect": "Enter a zero-based segment index and signed tan(sweep/4). Use zero for a straight segment.",
         "errors": [
@@ -21444,6 +21817,7 @@
                   "vertices",
                   "bulges",
                   "controls",
+                  "attributes",
                   "weights",
                   "knots",
                   "constraints",
@@ -21615,6 +21989,277 @@
       }
     }
   },
+  "cadapp://symbols/door": {
+    "args": {
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "end": [
+            0,
+            900
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            36,
+            900
+          ],
+          "start": [
+            0,
+            900
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            36,
+            0
+          ],
+          "start": [
+            36,
+            900
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            0,
+            0
+          ],
+          "start": [
+            36,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "center": [
+            0,
+            0
+          ],
+          "radius": 900,
+          "startAngle": 0,
+          "sweep": 1.5707963267948966,
+          "type": "arc"
+        }
+      ],
+      "name": "Door 900"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/ground": {
+    "args": {
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "end": [
+            0,
+            -8
+          ],
+          "start": [
+            0,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            5,
+            -8
+          ],
+          "start": [
+            -5,
+            -8
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            3,
+            -10
+          ],
+          "start": [
+            -3,
+            -10
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            1,
+            -12
+          ],
+          "start": [
+            -1,
+            -12
+          ],
+          "type": "line"
+        }
+      ],
+      "name": "Earth ground"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/hex": {
+    "args": {
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "bulges": [],
+          "closed": true,
+          "type": "polyline",
+          "vertices": [
+            [
+              5.773502691896258,
+              0
+            ],
+            [
+              2.886751345948129,
+              5
+            ],
+            [
+              -2.886751345948129,
+              5
+            ],
+            [
+              -5.773502691896258,
+              0
+            ],
+            [
+              -2.886751345948129,
+              -5
+            ],
+            [
+              2.886751345948129,
+              -5
+            ]
+          ]
+        },
+        {
+          "center": [
+            0,
+            0
+          ],
+          "radius": 4.7,
+          "type": "circle"
+        }
+      ],
+      "name": "Hex head 10 AF"
+    },
+    "command": "block.define"
+  },
+  "cadapp://symbols/title": {
+    "args": {
+      "attributes": [
+        {
+          "height": 5,
+          "position": [
+            4,
+            18
+          ],
+          "rotation": 0,
+          "tag": "Title",
+          "value": "Assembly"
+        },
+        {
+          "height": 3.5,
+          "position": [
+            4,
+            4
+          ],
+          "rotation": 0,
+          "tag": "Number",
+          "value": "DRG-001"
+        },
+        {
+          "height": 3.5,
+          "position": [
+            109,
+            4
+          ],
+          "rotation": 0,
+          "tag": "Scale",
+          "value": "1:1"
+        },
+        {
+          "height": 3.5,
+          "position": [
+            134,
+            4
+          ],
+          "rotation": 0,
+          "tag": "Revision",
+          "value": "A"
+        }
+      ],
+      "base": [
+        0,
+        0
+      ],
+      "members": [
+        {
+          "max": [
+            150,
+            30
+          ],
+          "min": [
+            0,
+            0
+          ],
+          "type": "rectangle"
+        },
+        {
+          "end": [
+            150,
+            12
+          ],
+          "start": [
+            0,
+            12
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            105,
+            12
+          ],
+          "start": [
+            105,
+            0
+          ],
+          "type": "line"
+        },
+        {
+          "end": [
+            130,
+            12
+          ],
+          "start": [
+            130,
+            0
+          ],
+          "type": "line"
+        }
+      ],
+      "name": "Drawing title"
+    },
+    "command": "block.define"
+  },
   "cadapp://ui/map": {
     "annotate.dimension.aligned": "Tools > aligned dimension",
     "annotate.dimension.angle": "Tools > Angle between lines",
@@ -21697,9 +22342,11 @@
     "layer.set": "New layer",
     "layer.style": "Tools > Layer properties",
     "layout.define": "Tools > Paper layout",
+    "library.open": "Symbol library, Ctrl+Shift+B, choose palette.symbol",
     "modify.align": "Tools > Align by reference",
     "modify.annotation": "Tools > Format annotation",
     "modify.array": "Tools > Rectangular array",
+    "modify.attribute": "Tools > Block attribute",
     "modify.bulge": "Tools > Edit circular segment",
     "modify.chamfer": "Tools > Chamfer",
     "modify.close": "Tools > Open or close polyline",

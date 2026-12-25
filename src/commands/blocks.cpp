@@ -12,7 +12,17 @@ Obj blockData(const Blocks &blocks) {
             data["type"] = kind(part);
             parts.append(data);
         }
-        out[QString::fromStdString(name)] = Obj{{"base", xy(definition->base)}, {"members", parts}};
+        Obj row{{"base", xy(definition->base)}, {"members", parts}};
+        Arr attributes;
+        for (auto &[tag, label] : definition->attributes)
+            attributes.append(Obj{{"tag", QString::fromStdString(tag)},
+                                  {"value", QString::fromStdString(label.text)},
+                                  {"position", xy(label.position)},
+                                  {"height", label.height},
+                                  {"rotation", label.rotation}});
+        if (!attributes.empty())
+            row["attributes"] = attributes;
+        out[QString::fromStdString(name)] = row;
     }
     return out;
 }
@@ -33,8 +43,27 @@ void defineBlock(Blocks &blocks, Obj args) {
                 "members", "UNSUPPORTED_ENTITY");
         def->members.push_back(construct(name, row));
     }
+    for (auto v : args.value("attributes").toArray()) {
+        auto row = v.toObject();
+        auto tag = row["tag"].toString();
+        checkLayer(tag);
+        Annotation attribute;
+        attribute.type = "text";
+        attribute.text = row["value"].toString().toStdString();
+        attribute.position = point(row["position"]);
+        attribute.height = row["height"].toDouble();
+        attribute.rotation = row["rotation"].toDouble();
+        require(attribute.valid() && def->attributes.emplace(tag.toStdString(), attribute).second,
+                "attributes");
+    }
     blocks[label.toStdString()] = def;
     require(blocks.size() <= 128, "blocks", "RESOURCE_LIMIT");
+}
+static void validateValues(const Block &ref, const Blocks &blocks) {
+    require(blocks.contains(ref.name), QString::fromStdString(ref.name), "BLOCK_REFERENCE");
+    for (auto &[tag, _] : ref.attributes)
+        require(blocks.at(ref.name)->attributes.contains(tag), QString::fromStdString(tag),
+                "BLOCK_REFERENCE");
 }
 static void visit(const Blocks &blocks, const std::string &name, std::set<std::string> &path,
                   size_t &budget) {
@@ -44,8 +73,10 @@ static void visit(const Blocks &blocks, const std::string &name, std::set<std::s
     for (auto &shape : blocks.at(name)->members) {
         require(budget > 0, "blocks", "RESOURCE_LIMIT");
         --budget;
-        if (auto b = std::get_if<Block>(&shape))
+        if (auto b = std::get_if<Block>(&shape)) {
+            validateValues(*b, blocks);
             visit(blocks, b->name, path, budget);
+        }
     }
     path.erase(name);
 }
@@ -56,10 +87,10 @@ void validateBlocks(const Blocks &blocks) {
         visit(blocks, name, path, budget);
 }
 static void expand(const Block &ref, const Blocks &blocks, BlockContents &out, size_t &budget) {
-    require(blocks.contains(ref.name), QString::fromStdString(ref.name), "BLOCK_REFERENCE");
+    validateValues(ref, blocks);
     auto &def = *blocks.at(ref.name);
     Similarity transform{def.base, ref.angle, ref.scale};
-    for (auto &s : def.members) {
+    auto append = [&](const Shape &s) {
         require(budget > 0 && out.parts.size() < 1024, "block", "RESOURCE_LIMIT");
         --budget;
         auto shape = transform(s);
@@ -80,6 +111,17 @@ static void expand(const Block &ref, const Blocks &blocks, BlockContents &out, s
             out.length += std::visit([](auto &s) { return s.length(); }, shape);
             out.parts.push_back(std::move(shape));
         }
+    };
+    for (auto &s : def.members)
+        append(s);
+    for (auto &[tag, label] : def.attributes) {
+        auto mark = label;
+        if (ref.attributes.contains(tag))
+            mark.text = ref.attributes.at(tag);
+        mark.height *= ref.scale;
+        mark.rotation = positiveAngle(mark.rotation + ref.angle);
+        mark.position = transform(mark.position);
+        append(mark);
     }
 }
 void resolveBlock(Entity &item, const Blocks &blocks, size_t &budget) {

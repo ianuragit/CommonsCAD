@@ -9,6 +9,54 @@
       "additionalProperties": {
         "additionalProperties": false,
         "properties": {
+          "attributes": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "height": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "position": {
+                  "items": {
+                    "maximum": 1000000000,
+                    "minimum": -1000000000,
+                    "type": "number"
+                  },
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "type": "array"
+                },
+                "rotation": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "tag": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "value": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "tag",
+                "value",
+                "height",
+                "position",
+                "rotation"
+              ],
+              "type": "object"
+            },
+            "maxItems": 32,
+            "minItems": 1,
+            "type": "array"
+          },
           "base": {
             "items": {
               "maximum": 1000000000,
@@ -2644,6 +2692,31 @@
                 "maximum": 1000000000,
                 "minimum": -1000000000,
                 "type": "number"
+              },
+              "attributes": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "tag": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "value": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "tag",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 32,
+                "minItems": 1,
+                "type": "array"
               },
               "constraints": {
                 "additionalProperties": {

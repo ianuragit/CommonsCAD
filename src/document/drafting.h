@@ -16,6 +16,7 @@ struct Frame {
 struct Definition {
     Point base;
     std::vector<Shape> members;
+    std::map<std::string, Annotation> attributes;
 };
 using Blocks = std::map<std::string, std::shared_ptr<const Definition>>;
 struct Viewport {

@@ -67,6 +67,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.align | Tools > Align by reference | cad_execute | cad_execute | edit | draw.line |
 | modify.annotation | Tools > Format annotation | cad_execute | cad_execute | edit | draw.text |
 | modify.array | Tools > Rectangular array | cad_execute | cad_execute | edit | draw.line |
+| modify.attribute | Tools > Block attribute | cad_execute | cad_execute | edit | draw.block |
 | modify.bulge | Tools > Edit circular segment | cad_execute | cad_execute | edit | draw.polyline |
 | modify.chamfer | Tools > Chamfer | cad_execute | cad_execute | edit | corner |
 | modify.close | Tools > Open or close polyline | cad_execute | cad_execute | edit | draw.polyline |
