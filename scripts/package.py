@@ -1,6 +1,9 @@
 """Stage native Qt runtime, smoke-test installed programs and package the staged tree."""
 from pathlib import Path
 import os
+import plistlib
+import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -33,6 +36,15 @@ else:
     shutil.copy2(plugins / "platforms" / offscreen.name, offscreen)
     run("plutil", "-replace", "LSMinimumSystemVersion", "-string",
         os.environ.get("MACOSX_DEPLOYMENT_TARGET", "14.0"), app / "Contents/Info.plist")
+    plist = app / "Contents/Info.plist"
+    info = plistlib.loads(plist.read_bytes())
+    drawing_type = "org.commonscad.drawing"
+    info["CFBundleDocumentTypes"] = [dict(CFBundleTypeName="CommonsCAD Drawing",
+        CFBundleTypeRole="Editor", LSHandlerRank="Alternate", LSItemContentTypes=[drawing_type])]
+    info["UTExportedTypeDeclarations"] = [dict(UTTypeIdentifier=drawing_type,
+        UTTypeConformsTo=["public.json"], UTTypeDescription="CommonsCAD Drawing",
+        UTTypeTagSpecification={"public.filename-extension":["cad2d"]})]
+    plist.write_bytes(plistlib.dumps(info))
     run("macdeployqt", app, f"-executable={offscreen}", *[f"-executable={binary / x}" for x in ("cadapp-cli", "cadapp-mcp")],
         "-always-overwrite", "-codesign=-")
     for exe in binary.glob("cadapp*"):
@@ -56,6 +68,13 @@ print(measurement.decode())
 logs = Path("build/release/Testing/Temporary")
 logs.mkdir(parents=True, exist_ok=True)
 (logs / f"context-{platform}.json").write_bytes(measurement)
+# Inventory the deployed runtime after signing, before wrapping it in an installer.
+payload = stage if windows else app
+inventory = {p.relative_to(payload).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in sorted(payload.rglob("*")) if p.is_file() and not p.is_symlink()}
+manifest = {"platform":platform, "version":version, "files":inventory,
+            "notices":"THIRD_PARTY_NOTICES.md" if windows else "Contents/Resources/THIRD_PARTY_NOTICES.md"}
+(dist / (name+"-manifest.json")).write_text(json.dumps(manifest, indent=2, sort_keys=True), encoding="utf8")
 if windows:
     shutil.make_archive(str(dist / (name+"-portable")), "zip", stage)
     files = sorted(stage.rglob("*"), reverse=True)

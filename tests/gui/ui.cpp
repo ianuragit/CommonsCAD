@@ -4,12 +4,76 @@
 #include "render/canvas.h"
 #include "render/paint.h"
 #include "ui/window.h"
+#include "ui/workspace.h"
 #include <QTextBrowser>
 #include <QtTest>
 #include <QtWidgets>
 class Ui : public QObject {
     Q_OBJECT
   private slots:
+    void drawings() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        cad::Workspace tabs(false);
+        QVERIFY(tabs.openDrawing());
+        tabs.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&tabs));
+        auto first = tabs.drawing(0);
+        auto input = first->findChild<QLineEdit *>("command.input");
+        for (auto value : {"REC", "0,0", "100,50"}) {
+            input->setText(value);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        QVERIFY(tabs.tabText(0).contains('*'));
+        auto path = dir.filePath("板 & Ø20.cad2d");
+        QVERIFY(first->saveFile(path, false));
+        QVERIFY(!tabs.tabText(0).contains('*'));
+        QVERIFY(tabs.tabText(0).contains("Ø20"));
+        auto list = first->findChild<QListWidget *>("entities.list");
+        list->setCurrentRow(0);
+        QCoreApplication::processEvents();
+        first->findChild<QAction *>("edit.copy")->trigger();
+        first->findChild<QPushButton *>("connection.start")->click();
+        QVERIFY(first->findChild<QPushButton *>("connection.copy")->isEnabled());
+        first->findChild<QAction *>("file.new")->trigger();
+        QCOMPARE(tabs.count(), 2);
+        QVERIFY(!first->findChild<QPushButton *>("connection.copy")->isEnabled());
+        auto next = tabs.drawing(1);
+        next->findChild<QAction *>("edit.pasteOriginal")->trigger();
+        auto dest = next->findChild<QListWidget *>("entities.list");
+        QCOMPARE(dest->count(), 1);
+        QVERIFY(next->saveFile(dir.filePath("part.cad2d"), true));
+        QVERIFY(next->filePath().isEmpty());
+        QVERIFY(next->isWindowModified());
+        next->findChild<QAction *>("history.undo")->trigger();
+        QCOMPARE(dest->count(), 0);
+        QCOMPARE(list->count(), 1);
+        QVERIFY(tabs.openDrawing(path));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(tabs.currentIndex(), 0);
+        QVERIFY(tabs.openDrawing(path, true));
+        QCOMPARE(tabs.count(), 3);
+        auto copy = tabs.drawing(2);
+        QVERIFY(copy->isWindowModified());
+        QVERIFY(copy->filePath().isEmpty());
+        auto fork = dir.filePath("fork.cad2d");
+        QVERIFY(copy->saveFile(fork, false));
+        auto uuid = [](QString path) {
+            QFile f(path);
+            if (!f.open(QIODevice::ReadOnly))
+                return QString{};
+            return QJsonDocument::fromJson(f.readAll()).object()["documentId"].toString();
+        };
+        QVERIFY(!uuid(path).isEmpty());
+        QVERIFY(!uuid(fork).isEmpty());
+        QVERIFY(uuid(path) != uuid(fork));
+        copy->findChild<QAction *>("file.close")->trigger();
+        QCOMPARE(tabs.count(), 2);
+        QVERIFY(!tabs.openDrawing(dir.filePath("missing.cad2d")));
+        QCOMPARE(tabs.count(), 2);
+        QCOMPARE(list->count(), 1);
+        QVERIFY(tabs.close());
+    }
     void accessibleControls() {
         cad::Window w;
         w.show();

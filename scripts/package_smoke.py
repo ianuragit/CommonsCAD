@@ -2,6 +2,8 @@
 from pathlib import Path
 import argparse
 import json
+import hashlib
+import plistlib
 import os
 import subprocess
 import sys
@@ -14,7 +16,21 @@ def run(*args, **options):
     return subprocess.run(args, check=True, timeout=120, **options)
 
 
-def verify(root):
+def verify(root, manifest=None):
+    if manifest:
+        if manifest["notices"] not in manifest["files"]:
+            raise RuntimeError("Missing dependency and license notices")
+        for name, digest in manifest["files"].items():
+            path = root / name
+            if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink():
+                raise RuntimeError("Unexpected package path")
+            if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                raise RuntimeError(f"Changed package file {name}")
+        if root.suffix == ".app":
+            info = plistlib.loads((root / "Contents/Info.plist").read_bytes())
+            assert info["CFBundleDocumentTypes"][0]["LSItemContentTypes"] == ["org.commonscad.drawing"]
+            assert info["UTExportedTypeDeclarations"][0]["UTTypeTagSpecification"]["public.filename-extension"] == ["cad2d"]
+
     binary = root / "Contents/MacOS" if root.suffix == ".app" else root
     resources = root / "Contents/Resources" if root.suffix == ".app" else root
     suffix = ".exe" if os.name == "nt" else ""
@@ -35,6 +51,7 @@ def verify(root):
         run(cli, "run", resources / "examples/dimensioned-plate.json", "--json",
             "--save-new", native, "--workspace", "memory", "--allow", "inspect,edit")
         run(cli, "validate", native)
+        run(binary / ("cadapp" + suffix), "--smoke", "-platform", "offscreen", native, resources / "examples/Bracket.cad2d")
         run(cli, "convert", native, pdf)
         if len(json.loads(native.read_bytes())["geometry"]) != 10 or not pdf.read_bytes().startswith(b"%PDF"):
             raise RuntimeError("Installed workflow did not round-trip the plate")
@@ -44,12 +61,33 @@ def verify(root):
         run(sys.executable, "tests/protocol/interchange.py", binary)
 
 
+def check_accessibility(app):
+    native = (["powershell.exe", "-NoProfile", "-NonInteractive", "-File",
+               "tests/gui/windows-accessibility.ps1"] if os.name == "nt" else
+              ["xcrun", "swift", "tests/gui/mac-accessibility.swift"])
+    with subprocess.Popen([app], env={**os.environ, "QT_ACCESSIBILITY":"1"}) as gui:
+        try:
+            result = subprocess.run([*native, str(gui.pid)], timeout=90)
+            if gui.poll() is not None:
+                raise RuntimeError("The installed application terminated early")
+            if result.returncode != 77 or sys.platform != "darwin":
+                result.check_returncode()
+        finally:
+            gui.terminate()
+            gui.wait(timeout=10)
+
+
 def exercise(target, dist):
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("CAD_RUNNER_TYPE") != "github-hosted":
         raise RuntimeError("Installer tests require a disposable GitHub-hosted runner")
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
+        manifest_file, = dist.glob(f"*-{target}-manifest.json")
+        manifest = json.loads(manifest_file.read_bytes())
+        if manifest["platform"] != target or not manifest["files"]:
+            raise RuntimeError("Mismatched package inventory")
         if target == "windows-x64":
+            import winreg
             archive, = dist.glob("*-windows-x64-portable.zip")
             portable = root / "Portable CAD"
             with zipfile.ZipFile(archive) as bundle:
@@ -57,7 +95,7 @@ def exercise(target, dist):
                     if not (portable / item).resolve().is_relative_to(portable.resolve()):
                         raise RuntimeError("Unexpected ZIP path")
                 bundle.extractall(portable)
-            verify(portable)
+            verify(portable, manifest)
             setup, = dist.glob("*-windows-x64-setup.exe")
             # NSIS requires an unquoted /D= path as the final argument.
             installed = root / "InstalledCAD"
@@ -67,13 +105,22 @@ def exercise(target, dist):
             sentinel = installed / "user.cad2d"
             sentinel.write_bytes(b"user data")
             try:
-                verify(installed)
+                key = r"Software\Classes\CommonsCAD.Drawing\shell\open\command"
+                assert winreg.QueryValue(winreg.HKEY_CURRENT_USER, key) == f'"{installed / "cadapp.exe"}" "%1"'
+                verify(installed, manifest)
+                check_accessibility(installed / "cadapp.exe")
             finally:
                 run(installed / "Uninstall.exe", "/S")
             for _ in range(100):
                 if not (installed / "Uninstall.exe").exists():
                     break
                 time.sleep(.1)
+            try:
+                winreg.QueryValue(winreg.HKEY_CURRENT_USER, key)
+            except FileNotFoundError:
+                pass
+            else:
+                raise RuntimeError("Drawing handler survived removal")
             if sentinel.read_bytes() != b"user data" or set(installed.iterdir()) != {sentinel}:
                 raise RuntimeError("Uninstaller left product files or changed user data")
         else:
@@ -86,7 +133,8 @@ def exercise(target, dist):
                 if not (mount / "Applications").is_symlink():
                     raise RuntimeError("DMG is missing the Applications shortcut")
                 run("codesign", "--verify", "--deep", "--strict", app)
-                verify(app)
+                verify(app, manifest)
+                check_accessibility(app / "Contents/MacOS/cadapp")
             finally:
                 run("hdiutil", "detach", mount)
 

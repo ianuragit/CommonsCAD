@@ -13,17 +13,17 @@ Cold discovery counts initialization, initialized notification, tools/list and c
 
 ## Linux release measurement
 
-The staged Linux x64 harness took 3.08 seconds including local validation and token counting. The checks passed with zero images and zero retries.
+The staged Linux x64 harness took 2.44 seconds including local validation and token counting. The checks passed with zero images and zero retries.
 
 | Exchange | Bytes | Reference tokens | Token budget |
 |---|---:|---:|---:|
-| Cold discovery | 9,466 | 2,341 | 6,000 |
-| Compact guide reply | 1,497 | 361 | 1,200 |
-| 100,000-entity summary reply | 697 | 237 | 1,000 |
+| Cold discovery | 9,899 | 2,436 | 6,000 |
+| Compact guide reply | 1,497 | 363 | 1,200 |
+| 100,000-entity summary reply | 743 | 253 | 1,000 |
 | Simple edit reply | 304 | 98 | 250 |
-| Warm large edit, four calls | 2,327 | 874 | 1,500 |
-| Warm plate, 8 calls | 6,507 | 2,096 | 6,000 |
+| Warm large edit, four calls | 2,465 | 928 | 1,500 |
+| Warm plate, 8 calls | 6,691 | 2,152 | 6,000 |
 
-The harness prints fixture hashes, per-exchange bytes, timing and token totals. The 100,000-line fixture SHA-256 is `47adf23b205992b0d72be8f8c42010cc6bdd8926d99861d1a479f9520b694445`. The plate fixture SHA-256 is `7e5eef5bfbf3a092ca51a9036d6fa99c1d3bd6198be60ed5d47ee91d7b544e80` on this checkout. The full-state baseline used 13,134,283 bytes versus 2,327 for the scoped update.
+The harness prints fixture hashes, per-exchange bytes, timing and token totals. The 100,000-line fixture SHA-256 is `47adf23b205992b0d72be8f8c42010cc6bdd8926d99861d1a479f9520b694445`. The plate fixture SHA-256 is `7e5eef5bfbf3a092ca51a9036d6fa99c1d3bd6198be60ed5d47ee91d7b544e80` on this checkout. The full-state baseline used 13,134,283 bytes versus 2,465 for the scoped update.
 
-See [client testing](../testing.md) for the Linux SDK check. Native Windows and macOS clients and interactive performance remain open.
+See [client testing](../testing.md) for the Linux SDK check. The independent pagination probe follows the measured edit. It checks every projected ID and coordinate in a 256-line spatial window using a 1,024-byte page budget. Native platform reports are archived with CI logs.

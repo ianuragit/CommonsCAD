@@ -11,10 +11,12 @@
 #include <QtWidgets>
 namespace cad {
 bool Window::discard() {
-    return !service.model().dirty() ||
-           QMessageBox::question(this, tr("Unsaved drawing"), tr("Discard unsaved changes?"),
-                                 QMessageBox::Discard | QMessageBox::Cancel,
-                                 QMessageBox::Cancel) == QMessageBox::Discard;
+    if (!service.model().dirty())
+        return true;
+    auto answer = QMessageBox::question(
+        this, tr("Unsaved drawing"), tr("Save changes before closing this drawing?"),
+        QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
+    return answer == QMessageBox::Discard || (answer == QMessageBox::Save && save());
 }
 void Window::closeEvent(QCloseEvent *e) {
     if (!discard())
@@ -22,7 +24,7 @@ void Window::closeEvent(QCloseEvent *e) {
     else
         recovery.clear();
 }
-Window::Window(bool enableRecovery)
+Window::Window(bool enableRecovery, bool checkSnapshots)
     : recovery(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
                "/recovery") {
     setWindowTitle(tr("CommonsCAD — Model [*]"));
@@ -654,6 +656,10 @@ Window::Window(bool enableRecovery)
     auto focus = new QShortcut(QKeySequence("Ctrl+L"), this);
     connect(focus, &QShortcut::activated, line, [=] { line->setFocus(); });
     action(file, "file.new", tr("New"), QKeySequence::New, [=, this] {
+        if (newTab) {
+            newTab({}, false);
+            return;
+        }
         if (!discard())
             return;
         bridge->stop();
@@ -667,43 +673,126 @@ Window::Window(bool enableRecovery)
         canvas->fit();
         canvas->clearViewHistory();
     });
-    action(file, "file.open", tr("Open"), QKeySequence::Open, [=, this] {
-        auto path = QFileDialog::getOpenFileName(this, tr("Open drawing"), {},
-                                                 tr("Drawing (*.cad2d *.dxf *.svg)"));
-        if (path.isEmpty() || !discard())
+    auto recent = file->addMenu(tr("Open recent"));
+    recent->setObjectName("file.recent");
+    auto remember = [=](QString path) {
+        if (!enableRecovery)
             return;
+        auto paths = QSettings().value("recent").toStringList();
+        paths.removeAll(path);
+        paths.prepend(path);
+        QSettings().setValue("recent", paths.mid(0, 10));
+    };
+    loadFile = [=, this](QString path, bool asTemplate) {
+        if (path.isEmpty() || !discard())
+            return false;
         auto result = readDrawing(service, path, &disk);
         if (result["error"].toObject()["code"] == "DXF_UNITS") {
             auto units = QInputDialog::getItem(
                 this, tr("DXF import"), tr("This file is unitless. One drawing unit represents"),
                 {"mm", "cm", "m", "in"}, 0, false);
             if (units.isEmpty())
-                return;
+                return false;
             result = readDrawing(service, path, &disk, units);
         }
-        if (report(result)) {
-            recovery.clear();
-            owner = Session{true, true, true};
-            if (result.contains("warning"))
-                card->setPlainText(result["warning"].toString());
-            bridge->stop();
-            lastCommand = {};
-            canvas->begin();
-            canvas->fit();
-            canvas->clearViewHistory();
-        }
-    });
-    action(file, "file.saveAs", tr("Save as"), QKeySequence::Save, [=, this] {
-        auto path = QFileDialog::getSaveFileName(this, tr("Save drawing"), "Drawing.cad2d",
-                                                 tr("Drawing (*.cad2d)"));
+        if (!report(result))
+            return false;
+        recovery.clear();
+        bridge->stop();
+        owner = Session{true, true, true};
+        lastCommand = {};
+        if (asTemplate) {
+            service.forkDrawing();
+            disk = {};
+        } else
+            remember(QFileInfo(path).absoluteFilePath());
+        if (disk.path.isEmpty())
+            service.recovered();
+        setWindowFilePath(disk.path);
+        canvas->begin();
+        canvas->fit();
+        canvas->clearViewHistory();
+        refresh();
+        if (result.contains("warning"))
+            card->setPlainText(result["warning"].toString());
+        return true;
+    };
+    auto request = [this](QString path, bool asTemplate) {
         if (path.isEmpty())
             return;
-        if (!report(saveTracked(service, path, disk)))
-            return;
-        service.saved();
-        recovery.clear();
-        refresh();
+        if (newTab)
+            newTab(path, asTemplate);
+        else
+            loadFile(path, asTemplate);
+    };
+    connect(recent, &QMenu::aboutToShow, this, [=, this] {
+        recent->clear();
+        for (auto path : QSettings().value("recent").toStringList().mid(0, 10)) {
+            auto a = recent->addAction(QString(path).replace("&", "&&"));
+            connect(a, &QAction::triggered, this, [=] { request(path, false); });
+        }
+        if (recent->isEmpty())
+            recent->addAction(tr("No recent drawings"))->setEnabled(false);
     });
+    action(file, "file.open", tr("Open"), QKeySequence::Open, [=, this] {
+        request(QFileDialog::getOpenFileName(this, tr("Open drawing"), {},
+                                             tr("Drawing (*.cad2d *.dxf *.svg)")),
+                false);
+    });
+    auto fileAction = [=, this](QString key, QString title, QKeySequence shortcut, auto callback) {
+        auto a = file->addAction(title);
+        a->setObjectName(key);
+        a->setShortcut(shortcut);
+        connect(a, &QAction::triggered, this, callback);
+    };
+    fileAction("file.template", tr("New from template…"), {}, [=, this] {
+        request(QFileDialog::getOpenFileName(this, tr("Choose drawing template"), {},
+                                             tr("Drawing (*.cad2d)")),
+                true);
+    });
+    fileAction("file.import", tr("Import DXF or SVG…"), {}, [=, this] {
+        request(QFileDialog::getOpenFileName(this, tr("Import geometry"), {},
+                                             tr("Geometry (*.dxf *.svg)")),
+                false);
+    });
+    saveFile = [=, this](QString path, bool copy) {
+        if (path.isEmpty())
+            return false;
+        if (copy && !disk.path.isEmpty() && QFileInfo(path) == QFileInfo(disk.path))
+            return report(error({"FILE_CONFLICT", "copy"}));
+        FileRevision other;
+        if (!report(saveTracked(service, path, copy ? other : disk)))
+            return false;
+        if (!copy) {
+            setWindowFilePath(disk.path);
+            setWindowTitle(tr("CommonsCAD — %1 [*]").arg(QFileInfo(disk.path).fileName()));
+            service.saved();
+            recovery.clear();
+            remember(disk.path);
+            refresh();
+        }
+        return true;
+    };
+    auto saveAs = [this](bool copy) {
+        auto path =
+            QFileDialog::getSaveFileName(this, copy ? tr("Save a copy") : tr("Save drawing"),
+                                         "Drawing.cad2d", tr("Drawing (*.cad2d)"));
+        if (!path.isEmpty() && QFileInfo(path).suffix().isEmpty())
+            path += ".cad2d";
+        return saveFile(path, copy);
+    };
+    save = [=, this] { return disk.path.isEmpty() ? saveAs(false) : saveFile(disk.path, false); };
+    action(file, "file.save", tr("Save"), QKeySequence::Save, [this] { save(); });
+    fileAction("file.saveAs", tr("Save as…"), QKeySequence::SaveAs, [=] { saveAs(false); });
+    fileAction("file.copy", tr("Save a copy…"), {}, [=] { saveAs(true); });
+    fileAction("file.close", tr("Close drawing"), QKeySequence("Ctrl+W"), [this] {
+        if (closeTab)
+            closeTab();
+        else
+            close();
+    });
+    fileAction("file.closeAll", tr("Close all"), QKeySequence("Ctrl+Shift+W"),
+               [this] { window()->close(); });
     if (enableRecovery) {
         auto timer = new QTimer(this);
         auto interval = []() {
@@ -726,30 +815,34 @@ Window::Window(bool enableRecovery)
                 timer->start(minutes * 60000);
             }
         });
-        QTimer::singleShot(0, this, [=, this] {
-            for (auto &file : recovery.available()) {
-                auto answer = QMessageBox::question(
-                    this, tr("Drawing recovery"),
-                    tr("Recover unsaved drawing from %1? Choose No to keep the snapshot for later.")
-                        .arg(file.lastModified().toString(Qt::ISODate)),
-                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Discard, QMessageBox::No);
-                if (answer == QMessageBox::No)
-                    continue;
-                auto response = recovery.restore(service, file);
-                if (!report(response))
-                    continue;
-                if (answer == QMessageBox::Discard) {
-                    recovery.clear();
-                    service = DocumentService{};
+        if (checkSnapshots)
+            QTimer::singleShot(0, this, [=, this] {
+                if (service.model().dirty() || !disk.path.isEmpty())
+                    return;
+                for (auto &file : recovery.available()) {
+                    auto answer = QMessageBox::question(
+                        this, tr("Drawing recovery"),
+                        tr("Recover unsaved drawing from %1? Choose No to keep the snapshot for "
+                           "later.")
+                            .arg(file.lastModified().toString(Qt::ISODate)),
+                        QMessageBox::Yes | QMessageBox::No | QMessageBox::Discard, QMessageBox::No);
+                    if (answer == QMessageBox::No)
+                        continue;
+                    auto response = recovery.restore(service, file);
+                    if (!report(response))
+                        continue;
+                    if (answer == QMessageBox::Discard) {
+                        recovery.clear();
+                        service = DocumentService{};
+                        refresh();
+                        continue;
+                    }
+                    canvas->begin();
+                    canvas->fit();
                     refresh();
-                    continue;
+                    break;
                 }
-                canvas->begin();
-                canvas->fit();
-                refresh();
-                break;
-            }
-        });
+            });
     }
     auto chooseLayout = [this](bool all) -> std::optional<Arr> {
         QStringList names;

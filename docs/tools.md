@@ -127,3 +127,9 @@ In draw.hatch, select a first edge as entity. Set boundary to an array of the re
 For point-to-point driving dimensions, use constraint.link with kind offset and a dimensions object such as {"length":10,"distanceX":6}. The other point is the origin. Signed distanceX and distanceY and positive length are in mm. Angle is in radians. At most two independent restrictions can determine the displacement. A single length keeps the current direction. Supply a direction for coincident starting points. Use coincident to maintain a zero offset. To remove the link, repeat its dimensions with action remove.
 
 Tangent supports a line following a circle or circular arc and a circle or arc following a segment, circle or arc. Lines translate perpendicular to their existing direction. Round pairs use external contact on the line of centers. The normal projection must land on the finite segment and each participating arc. For pointOn, an arc must include the radial projection. Move the follower near the desired solution before linking.
+
+## Drawing tabs
+
+Ctrl+N creates an independent drawing. Open, local file drops and startup paths open drawings in separate tabs. Switch with Ctrl+Tab and close the current drawing with Ctrl+W. Switching tabs disconnects the previous tab's automation session. Start a new connection from the active drawing when needed. Use Ctrl+C on a canvas selection, switch tabs and press Ctrl+Shift+V for original coordinates or Ctrl+V for a displacement.
+
+Ctrl+S saves to the tracked native path and checks for external changes. Save As changes that path. Save a Copy leaves the active file and dirty status unchanged. New from Template assigns a new drawing identity. Imported SVG and DXF drawings have no native path and prompt on close. Open Recent stores up to ten local paths in application settings.

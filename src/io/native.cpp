@@ -163,8 +163,9 @@ Obj readDrawing(DocumentService &target, const QString &source, FileRevision *tr
             if (track && result["ok"].toBool())
                 *track = {};
             if (result["ok"].toBool())
-                result["warning"] = "DXF model geometry only. Default styles and layer settings "
-                                    "applied. Tables, layouts and metadata excluded.";
+                result["warning"] =
+                    "DXF model geometry and supported layer properties only. Review line patterns, "
+                    "text placement and color mapping. Layouts and metadata excluded.";
             return result;
         } catch (Failure reason) {
             return error(reason);

@@ -47,6 +47,10 @@ class DocumentService {
     Obj native() const;
     Obj load(Obj file);
     void setUiState(Obj state) { uiState = state; }
+    void forkDrawing() {
+        persistent = uuid();
+        handle = uuid();
+    }
     void recovered() { drawing.markRecovered(); }
     void saved() { drawing.markSaved(); }
 };

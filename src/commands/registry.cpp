@@ -1077,6 +1077,16 @@ Obj resources() {
                        "fixed driver first."}};
     r["cadapp://ui/map"] =
         Obj{{"automation.open", "Help > Automation & integration"},
+            {"file.new", "New drawing tab (Ctrl+N)"},
+            {"file.open", "Open native drawing, DXF or SVG (Ctrl+O)"},
+            {"file.recent", "Open recent drawings"},
+            {"file.template", "New drawing with separate identity from a template"},
+            {"file.import", "Import geometry into a new drawing"},
+            {"file.save", "Save and check for external changes (Ctrl+S)"},
+            {"file.saveAs", "Save drawing as a new file"},
+            {"file.copy", "Save a copy without changing the current path"},
+            {"file.close", "Close drawing (Ctrl+W)"},
+            {"file.closeAll", "Close all drawings (Ctrl+Shift+W)"},
             {"help.context", "F1"},
             {"canvas", "Model space"},
             {"command.input", "Ctrl+L"},
