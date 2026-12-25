@@ -5,6 +5,8 @@ on:
     branches: [main]
   workflow_call:
   workflow_dispatch:
+env:
+  PYTHONUTF8: "1"
 permissions:
   contents: read
 concurrency:
@@ -36,10 +38,10 @@ jobs:
           cache-key-prefix: qt-${{ matrix.target }}-${{ hashFiles('CMakeLists.txt') }}
       - run: cmake --preset release
       - run: cmake --build --preset release --parallel 3
-      - run: ctest --preset release
+      - run: python3 scripts/ci_check.py ctest --preset release
       - run: cmake --install build/release
       - run: npm ci --prefix tests/benchmarks --ignore-scripts --no-audit --no-fund
-      - run: python3 scripts/package.py ${{ matrix.target }}
+      - run: python3 scripts/ci_check.py python3 scripts/package.py ${{ matrix.target }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: unsigned-${{ matrix.target }}-${{ github.sha }}
@@ -59,7 +61,7 @@ jobs:
         with: {version: '6.8.2'}
       - run: pipx run --spec clang-format==19.1.7 clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')
       - run: cmake --preset sanitize && cmake --build --preset sanitize --parallel 3
-      - run: ctest --preset sanitize
+      - run: python3 scripts/ci_check.py ctest --preset sanitize
   installed:
     needs: native
     strategy:
@@ -77,6 +79,6 @@ jobs:
         with:
           name: unsigned-${{ matrix.target }}-${{ github.sha }}
           path: dist
-      - run: python3 scripts/package_smoke.py --artifact ${{ matrix.target }}
+      - run: python3 scripts/ci_check.py python3 scripts/package_smoke.py --artifact ${{ matrix.target }}
         env:
           CAD_RUNNER_TYPE: ${{ runner.environment }}

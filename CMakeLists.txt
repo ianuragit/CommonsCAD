@@ -23,7 +23,7 @@ if(BUILD_TESTING)
   endif()
 endif()
 
-add_library(commands STATIC src/io/svg.cpp src/commands/network.cpp src/constraints/network.cpp src/commands/clipboard.cpp src/commands/blocks.cpp src/io/dxf.cpp src/render/paint.cpp src/io/export.cpp src/commands/corners.cpp src/commands/edit.cpp src/commands/profiles.cpp src/commands/registry.cpp src/automation/service.cpp src/automation/query.cpp src/io/native.cpp)
+add_library(commands STATIC src/document/regions.cpp src/io/svg.cpp src/commands/network.cpp src/constraints/network.cpp src/commands/clipboard.cpp src/commands/blocks.cpp src/io/dxf.cpp src/render/paint.cpp src/io/export.cpp src/commands/corners.cpp src/commands/edit.cpp src/commands/profiles.cpp src/commands/registry.cpp src/automation/service.cpp src/automation/query.cpp src/io/native.cpp)
 target_include_directories(commands PUBLIC src)
 target_compile_definitions(commands PUBLIC CAD_VERSION="${PROJECT_VERSION}")
 target_link_libraries(commands PUBLIC Qt6::Core Qt6::Gui Qt6::Svg)

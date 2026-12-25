@@ -205,6 +205,7 @@ QByteArray writeDxf(const Document &document, int version) {
     require(document.drafting().sheets.empty(), "layouts", "LOSSY_EXPORT");
     require(document.drafting().groups.empty() && document.drafting().cameras.empty(),
             "groups or views", "LOSSY_EXPORT");
+    require(document.drafting().presets.empty(), "styles", "LOSSY_EXPORT");
     require(document.drafting().blocks.empty(), "blocks", "LOSSY_EXPORT");
     require(!document.entities().empty(), "geometry");
     for (auto &[name, layer] : document.layers()) {

@@ -65,10 +65,20 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
                 if (auto c = std::get_if<Circle>(&ref->shape))
                     path.addEllipse(screen(c->center), scale * c->radius, scale * c->radius);
                 if (auto poly = std::get_if<Polyline>(&ref->shape)) {
-                    QPolygonF loop;
-                    for (auto v : poly->vertices)
-                        loop.append(screen(v));
-                    path.addPolygon(loop);
+                    path.moveTo(screen(poly->vertices.front()));
+                    for (size_t i = 0; i < poly->count(); ++i) {
+                        if (!poly->bulge(i)) {
+                            path.lineTo(screen(poly->chord(i).end));
+                            continue;
+                        }
+                        auto a = poly->curve(i);
+                        auto r = a.radius * scale;
+                        auto c = screen(a.center);
+                        bool reverse = poly->bulge(i) < 0;
+                        path.arcTo(QRectF(c.x() - r, c.y() - r, 2 * r, 2 * r),
+                                   (a.startAngle + (reverse ? a.sweep : 0)) * 360 / fullTurn,
+                                   (reverse ? -1 : 1) * a.sweep * 360 / fullTurn);
+                    }
                     path.closeSubpath();
                 }
                 if (auto r = std::get_if<Rectangle>(&ref->shape))
@@ -124,7 +134,7 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
                 position += QPointF(h * 1.2, 0);
             }
         } else if (!mark->literal()) {
-            bool angle = mark->type == "angular";
+            bool angle = mark->angular();
             auto fmt = [&](double value) { return QString::number(value, 'f', mark->precision); };
             text = fmt(mark->value * (angle ? 360 / fullTurn : 1));
             if (angle)
@@ -196,7 +206,7 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
         p.translate(position);
         p.rotate(-mark->rotation * 360 / fullTurn);
         bool linear = mark->type == "vertical" || mark->type == "horizontal" ||
-                      mark->type == "aligned" || mark->type == "rotated";
+                      mark->type == "aligned" || mark->type == "rotated" || mark->chain();
         QFontMetricsF metrics(font, p.device());
         double y = 0;
         for (auto line : text.split('\n')) {

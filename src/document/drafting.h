@@ -32,6 +32,7 @@ struct Sheet {
     std::vector<Viewport> views;
 };
 struct Drafting {
+    std::map<std::string, std::shared_ptr<const Annotation>> presets;
     std::map<std::string, std::vector<int>> groups;
     std::map<std::string, std::array<double, 3>> cameras;
     sketch::Network network;

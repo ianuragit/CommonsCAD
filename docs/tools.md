@@ -70,7 +70,7 @@ Choose an entity first, then use Ctrl+K to select an annotation command. Rotated
 
 Use **Format annotation** to replace display settings. For example, enter `{"precision":2,"plus":0.1,"minus":0.05,"alternate":true}` in the style field for two decimal places, unequal deviations and an inch equivalent. An override carries an [OVR] label and leaves the measurement unchanged. Text accepts multiple lines, font family, height, rotation in radians, alignment and a mask. Fonts depend on local availability.
 
-Solid and section hatches support an outer circle, rectangle or simple closed straight polyline. Holes must be separate circles strictly inside. The section pattern takes an origin, spacing in mm and angle in radians. The renderer increases the spacing when necessary to bound each fill to 4,097 strokes.
+Solid and section hatches support an outer circle, rectangle or simple closed polyline. Interior contours must be strictly inside the outer boundary without touching. The section pattern takes an origin, spacing in mm and angle in radians. The renderer increases the spacing when necessary to bound each fill to 4,097 strokes.
 
 ## Sheets and printing
 
@@ -101,3 +101,9 @@ Use Up and Down in the command field to navigate the last 100 entries. Empty Ent
 For a signed polyline offset, positive distance means left of travel. Inside turns intersect the shifted supports. Choose miter, round or bevel on exterior turns. Arc offsets remain circular. The command rejects collapsed or intersecting paths. Use **Polyline fillet or chamfer** on a vertex between two straight edges. Circle trim removes the sector containing the specified pick. Keep the pick clear of the center and intersections.
 
 Query fillets with two ordered IDs and a positive radius. Solutions are tangent minor arcs sorted by center X then Y. Use the zero-based index with modify.tangentFillet to add an arc while retaining the source segments, circles or circular arcs. The separate two-line fillet command trims both selected ends.
+
+**Angle between lines** reports the unsigned included angle of the two directed segments. Its leader points to the intersection of their supporting lines. Parallel lines have no unique intersection. **Baseline** and **Continued** use a polyline, a vertex index N starting at 1 and a measurement axis in radians. Baseline starts at vertex zero. Continued starts at N−1. Reuse the position to align successive labels. These references follow vertex indices. Review chains after inserting, removing or reversing vertices.
+
+**Save annotation style** stores a named set of settings for reuse. Set preset on a creation command to apply a snapshot, then supply style to override individual settings. Redefining a preset affects future labels. Plain text and leaders use only the applicable text options.
+
+Use **Edit hatch** to change an existing fill without breaking its references. Boundary loops may include bulged arcs. Nested, mutually disjoint loops toggle between holes and islands by containment depth. Up to 64 interior loops and 1,024 total boundary edges are allowed.

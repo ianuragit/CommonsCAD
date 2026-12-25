@@ -5,6 +5,15 @@ namespace cad {
 EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layers &layers) {
     EditResult result;
     auto &shape = entity.shape;
+    if (name == "modify.hatch") {
+        auto mark = std::get_if<Annotation>(&shape);
+        require(mark && mark->type == "hatch", "entity", "UNSUPPORTED_ENTITY");
+        mark->angle = args["angle"].toDouble();
+        mark->origin = point(args["origin"]);
+        mark->spacing = args["spacing"].toDouble();
+        mark->text = args["pattern"].toString().toStdString();
+        return result;
+    }
     if (name == "modify.text" || name == "modify.annotation") {
         auto a = std::get_if<Annotation>(&shape);
         require(a, "entity", "UNSUPPORTED_ENTITY");

@@ -64,6 +64,11 @@
           "minItems": 2,
           "type": "array"
         },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
         "style": {
           "additionalProperties": false,
           "properties": {
@@ -165,6 +170,202 @@
     "units": "mm",
     "version": 1
   },
+  "cadapp://command/annotate.dimension.angle": {
+    "effect": "create one entity",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT"
+    ],
+    "example": {
+      "args": {
+        "entity": "e1",
+        "other": "e2",
+        "position": [
+          10,
+          -5
+        ]
+      },
+      "command": "annotate.dimension.angle"
+    },
+    "fixture": "draw.line",
+    "form": "Angle between lines",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entity": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "layer": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "other": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "position": {
+          "items": {
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "style": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "type": "string"
+            },
+            "alternate": {
+              "type": "boolean"
+            },
+            "arrow": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "family": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "height": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "mask": {
+              "type": "boolean"
+            },
+            "minus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "override": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "plus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "precision": {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "prefix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rotation": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "suffix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "required": [
+        "entity",
+        "other",
+        "position"
+      ],
+      "type": "object"
+    },
+    "instructions": "Select two nonparallel lines. Their directed vectors define the included angle from zero to 180 degrees. The API returns radians.",
+    "name": "annotate.dimension.angle",
+    "native": true,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
   "cadapp://command/annotate.dimension.angular": {
     "effect": "create one entity",
     "errors": [
@@ -229,6 +430,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -396,6 +602,11 @@
           "minItems": 2,
           "type": "array"
         },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
         "style": {
           "additionalProperties": false,
           "properties": {
@@ -497,6 +708,376 @@
     "units": "mm",
     "version": 1
   },
+  "cadapp://command/annotate.dimension.baseline": {
+    "effect": "create one entity",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT"
+    ],
+    "example": {
+      "args": {
+        "axis": 0,
+        "entity": "e1",
+        "position": [
+          10,
+          -5
+        ],
+        "vertex": 1
+      },
+      "command": "annotate.dimension.baseline"
+    },
+    "fixture": "draw.polyline",
+    "form": "baseline dimension",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        },
+        "entity": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "layer": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "position": {
+          "items": {
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "style": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "type": "string"
+            },
+            "alternate": {
+              "type": "boolean"
+            },
+            "arrow": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "family": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "height": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "mask": {
+              "type": "boolean"
+            },
+            "minus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "override": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "plus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "precision": {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "prefix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rotation": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "suffix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "vertex": {
+          "maximum": 255,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis",
+        "entity",
+        "position",
+        "vertex"
+      ],
+      "type": "object"
+    },
+    "instructions": "Select a polyline. Measure from vertex zero to vertex N projected along axis in radians. Stagger label positions for successive dimensions.",
+    "name": "annotate.dimension.baseline",
+    "native": true,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
+  "cadapp://command/annotate.dimension.continued": {
+    "effect": "create one entity",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT"
+    ],
+    "example": {
+      "args": {
+        "axis": 0,
+        "entity": "e1",
+        "position": [
+          10,
+          -5
+        ],
+        "vertex": 1
+      },
+      "command": "annotate.dimension.continued"
+    },
+    "fixture": "draw.polyline",
+    "form": "continued dimension",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "axis": {
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        },
+        "entity": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "layer": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "position": {
+          "items": {
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "style": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "type": "string"
+            },
+            "alternate": {
+              "type": "boolean"
+            },
+            "arrow": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "family": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "height": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "mask": {
+              "type": "boolean"
+            },
+            "minus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "override": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "plus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "precision": {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "prefix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rotation": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "suffix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "vertex": {
+          "maximum": 255,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "axis",
+        "entity",
+        "position",
+        "vertex"
+      ],
+      "type": "object"
+    },
+    "instructions": "Select a polyline. Measure vertex N-1 to vertex N projected on axis in radians. Reuse position for the next dimension.",
+    "name": "annotate.dimension.continued",
+    "native": true,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
   "cadapp://command/annotate.dimension.diameter": {
     "effect": "create one entity",
     "errors": [
@@ -561,6 +1142,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -728,6 +1314,11 @@
           "minItems": 2,
           "type": "array"
         },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
         "style": {
           "additionalProperties": false,
           "properties": {
@@ -893,6 +1484,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -1060,6 +1656,11 @@
           "minItems": 2,
           "type": "array"
         },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
         "style": {
           "additionalProperties": false,
           "properties": {
@@ -1225,6 +1826,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -1398,6 +2004,11 @@
           "minItems": 2,
           "type": "array"
         },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
         "style": {
           "additionalProperties": false,
           "properties": {
@@ -1564,6 +2175,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -3311,7 +3927,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Select a circle, rectangle or simple straight polygon. Holes must be disjoint interior circles. Angle in radians and spacing in mm.",
+    "instructions": "Select a circle, rectangle or closed simple polyline with optional arcs. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
     "name": "draw.hatch",
     "native": true,
     "outputSchema": {
@@ -3398,6 +4014,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -3553,6 +4174,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -4970,6 +5596,11 @@
           "maxItems": 2,
           "minItems": 2,
           "type": "array"
+        },
+        "preset": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
         },
         "style": {
           "additionalProperties": false,
@@ -7382,6 +8013,120 @@
     "units": "mm",
     "version": 1
   },
+  "cadapp://command/modify.hatch": {
+    "effect": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT",
+      "CONSTRAINT_CONFLICT"
+    ],
+    "example": {
+      "args": {
+        "angle": 0.5,
+        "entity": "e2",
+        "origin": [
+          0,
+          0
+        ],
+        "pattern": "section",
+        "spacing": 4
+      },
+      "command": "modify.hatch"
+    },
+    "fixture": "draw.hatch",
+    "form": "Edit hatch",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "angle": {
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        },
+        "entity": {
+          "oneOf": [
+            {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "ref": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ref"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "origin": {
+          "items": {
+            "maximum": 1000000000,
+            "minimum": -1000000000,
+            "type": "number"
+          },
+          "maxItems": 2,
+          "minItems": 2,
+          "type": "array"
+        },
+        "pattern": {
+          "enum": [
+            "section",
+            "solid"
+          ],
+          "type": "string"
+        },
+        "spacing": {
+          "maximum": 10000,
+          "minimum": 0.001,
+          "type": "number"
+        }
+      },
+      "required": [
+        "angle",
+        "entity",
+        "origin",
+        "pattern",
+        "spacing"
+      ],
+      "type": "object"
+    },
+    "instructions": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+    "name": "modify.hatch",
+    "native": false,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entityId": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "entityId"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Unlocked hatch. Example uses e2 hatched from rectangle e1.",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
   "cadapp://command/modify.insertVertex": {
     "effect": "Split a segment at a fraction strictly between 0 and 1. The circular sweep is preserved.",
     "errors": [
@@ -9239,6 +9984,139 @@
     "units": "mm",
     "version": 1
   },
+  "cadapp://command/style.define": {
+    "effect": "Save a reusable annotation preset",
+    "errors": [
+      "INVALID_ARGUMENT",
+      "MISSING_ARGUMENT",
+      "DEGENERATE_GEOMETRY",
+      "STALE_REVISION",
+      "PERMISSION_DENIED",
+      "LOCKED_LAYER",
+      "UNSUPPORTED_ENTITY",
+      "RESOURCE_LIMIT"
+    ],
+    "example": {
+      "args": {
+        "name": "Workshop",
+        "style": {
+          "arrow": 2,
+          "height": 3.5,
+          "precision": 2
+        }
+      },
+      "command": "style.define"
+    },
+    "form": "Save annotation style",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        "style": {
+          "additionalProperties": false,
+          "properties": {
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "type": "string"
+            },
+            "alternate": {
+              "type": "boolean"
+            },
+            "arrow": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "family": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "height": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            },
+            "mask": {
+              "type": "boolean"
+            },
+            "minus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "override": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "plus": {
+              "maximum": 1000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "precision": {
+              "maximum": 8,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "prefix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "rotation": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "suffix": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [],
+          "type": "object"
+        }
+      },
+      "required": [
+        "name",
+        "style"
+      ],
+      "type": "object"
+    },
+    "instructions": "Name an annotation style. Supply its display settings as a JSON object. Choose this preset on a new label or dimension. Later edits to the preset leave existing labels unchanged.",
+    "name": "style.define",
+    "native": false,
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "permission": "edit",
+    "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+    "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+    "units": "mm",
+    "version": 1
+  },
   "cadapp://command/ucs.activate": {
     "effect": "Activate local coordinates",
     "errors": [
@@ -9545,7 +10423,7 @@
     "code": "INVALID_REGION",
     "guide": "cadapp://errors/INVALID_REGION",
     "message": "invalid region",
-    "remedy": "Supply a rectangle, simple straight polygon or circle first, followed by disjoint interior circles with positive clearance."
+    "remedy": "Supply a closed simple polyline, rectangle or circle. Include only non-touching interior loops. Nested loops alternate void and material."
   },
   "cadapp://errors/LOCKED_LAYER": {
     "code": "LOCKED_LAYER",
@@ -9635,8 +10513,11 @@
     "api": 1,
     "commands": [
       "annotate.dimension.aligned",
+      "annotate.dimension.angle",
       "annotate.dimension.angular",
       "annotate.dimension.arcLength",
+      "annotate.dimension.baseline",
+      "annotate.dimension.continued",
       "annotate.dimension.diameter",
       "annotate.dimension.horizontal",
       "annotate.dimension.ordinateX",
@@ -9702,6 +10583,7 @@
       "modify.explode",
       "modify.extend",
       "modify.fillet",
+      "modify.hatch",
       "modify.insertVertex",
       "modify.join",
       "modify.layer",
@@ -9722,6 +10604,7 @@
       "modify.trim",
       "modify.vertex",
       "parameter.define",
+      "style.define",
       "ucs.activate",
       "ucs.define",
       "view.define"
@@ -9799,6 +10682,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -9901,6 +10789,202 @@
         "units": "mm",
         "version": 1
       },
+      "annotate.dimension.angle": {
+        "effect": "create one entity",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT"
+        ],
+        "example": {
+          "args": {
+            "entity": "e1",
+            "other": "e2",
+            "position": [
+              10,
+              -5
+            ]
+          },
+          "command": "annotate.dimension.angle"
+        },
+        "fixture": "draw.line",
+        "form": "Angle between lines",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entity": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "layer": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "other": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "position": {
+              "items": {
+                "maximum": 1000000000,
+                "minimum": -1000000000,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style": {
+              "additionalProperties": false,
+              "properties": {
+                "align": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "type": "string"
+                },
+                "alternate": {
+                  "type": "boolean"
+                },
+                "arrow": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "family": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "height": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "mask": {
+                  "type": "boolean"
+                },
+                "minus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "override": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "plus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "precision": {
+                  "maximum": 8,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "prefix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "rotation": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "suffix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          "required": [
+            "entity",
+            "other",
+            "position"
+          ],
+          "type": "object"
+        },
+        "instructions": "Select two nonparallel lines. Their directed vectors define the included angle from zero to 180 degrees. The API returns radians.",
+        "name": "annotate.dimension.angle",
+        "native": true,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entityId": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "entityId"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
       "annotate.dimension.angular": {
         "effect": "create one entity",
         "errors": [
@@ -9965,6 +11049,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -10132,6 +11221,11 @@
               "minItems": 2,
               "type": "array"
             },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
             "style": {
               "additionalProperties": false,
               "properties": {
@@ -10233,6 +11327,376 @@
         "units": "mm",
         "version": 1
       },
+      "annotate.dimension.baseline": {
+        "effect": "create one entity",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT"
+        ],
+        "example": {
+          "args": {
+            "axis": 0,
+            "entity": "e1",
+            "position": [
+              10,
+              -5
+            ],
+            "vertex": 1
+          },
+          "command": "annotate.dimension.baseline"
+        },
+        "fixture": "draw.polyline",
+        "form": "baseline dimension",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "axis": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "entity": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "layer": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "position": {
+              "items": {
+                "maximum": 1000000000,
+                "minimum": -1000000000,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style": {
+              "additionalProperties": false,
+              "properties": {
+                "align": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "type": "string"
+                },
+                "alternate": {
+                  "type": "boolean"
+                },
+                "arrow": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "family": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "height": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "mask": {
+                  "type": "boolean"
+                },
+                "minus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "override": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "plus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "precision": {
+                  "maximum": 8,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "prefix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "rotation": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "suffix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "vertex": {
+              "maximum": 255,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "axis",
+            "entity",
+            "position",
+            "vertex"
+          ],
+          "type": "object"
+        },
+        "instructions": "Select a polyline. Measure from vertex zero to vertex N projected along axis in radians. Stagger label positions for successive dimensions.",
+        "name": "annotate.dimension.baseline",
+        "native": true,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entityId": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "entityId"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
+      "annotate.dimension.continued": {
+        "effect": "create one entity",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT"
+        ],
+        "example": {
+          "args": {
+            "axis": 0,
+            "entity": "e1",
+            "position": [
+              10,
+              -5
+            ],
+            "vertex": 1
+          },
+          "command": "annotate.dimension.continued"
+        },
+        "fixture": "draw.polyline",
+        "form": "continued dimension",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "axis": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "entity": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "layer": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "position": {
+              "items": {
+                "maximum": 1000000000,
+                "minimum": -1000000000,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style": {
+              "additionalProperties": false,
+              "properties": {
+                "align": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "type": "string"
+                },
+                "alternate": {
+                  "type": "boolean"
+                },
+                "arrow": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "family": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "height": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "mask": {
+                  "type": "boolean"
+                },
+                "minus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "override": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "plus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "precision": {
+                  "maximum": 8,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "prefix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "rotation": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "suffix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            },
+            "vertex": {
+              "maximum": 255,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "axis",
+            "entity",
+            "position",
+            "vertex"
+          ],
+          "type": "object"
+        },
+        "instructions": "Select a polyline. Measure vertex N-1 to vertex N projected on axis in radians. Reuse position for the next dimension.",
+        "name": "annotate.dimension.continued",
+        "native": true,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entityId": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "entityId"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
       "annotate.dimension.diameter": {
         "effect": "create one entity",
         "errors": [
@@ -10297,6 +11761,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -10464,6 +11933,11 @@
               "minItems": 2,
               "type": "array"
             },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
             "style": {
               "additionalProperties": false,
               "properties": {
@@ -10629,6 +12103,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -10796,6 +12275,11 @@
               "minItems": 2,
               "type": "array"
             },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
             "style": {
               "additionalProperties": false,
               "properties": {
@@ -10961,6 +12445,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -11134,6 +12623,11 @@
               "minItems": 2,
               "type": "array"
             },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
             "style": {
               "additionalProperties": false,
               "properties": {
@@ -11300,6 +12794,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -13047,7 +14546,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Select a circle, rectangle or simple straight polygon. Holes must be disjoint interior circles. Angle in radians and spacing in mm.",
+        "instructions": "Select a circle, rectangle or closed simple polyline with optional arcs. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
         "name": "draw.hatch",
         "native": true,
         "outputSchema": {
@@ -13134,6 +14633,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -13289,6 +14793,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -14706,6 +16215,11 @@
               "maxItems": 2,
               "minItems": 2,
               "type": "array"
+            },
+            "preset": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
             },
             "style": {
               "additionalProperties": false,
@@ -17118,6 +18632,120 @@
         "units": "mm",
         "version": 1
       },
+      "modify.hatch": {
+        "effect": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT",
+          "CONSTRAINT_CONFLICT"
+        ],
+        "example": {
+          "args": {
+            "angle": 0.5,
+            "entity": "e2",
+            "origin": [
+              0,
+              0
+            ],
+            "pattern": "section",
+            "spacing": 4
+          },
+          "command": "modify.hatch"
+        },
+        "fixture": "draw.hatch",
+        "form": "Edit hatch",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "angle": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "entity": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "origin": {
+              "items": {
+                "maximum": 1000000000,
+                "minimum": -1000000000,
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "pattern": {
+              "enum": [
+                "section",
+                "solid"
+              ],
+              "type": "string"
+            },
+            "spacing": {
+              "maximum": 10000,
+              "minimum": 0.001,
+              "type": "number"
+            }
+          },
+          "required": [
+            "angle",
+            "entity",
+            "origin",
+            "pattern",
+            "spacing"
+          ],
+          "type": "object"
+        },
+        "instructions": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+        "name": "modify.hatch",
+        "native": false,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "entityId": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "entityId"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Unlocked hatch. Example uses e2 hatched from rectangle e1.",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
       "modify.insertVertex": {
         "effect": "Split a segment at a fraction strictly between 0 and 1. The circular sweep is preserved.",
         "errors": [
@@ -18975,6 +20603,139 @@
         "units": "mm",
         "version": 1
       },
+      "style.define": {
+        "effect": "Save a reusable annotation preset",
+        "errors": [
+          "INVALID_ARGUMENT",
+          "MISSING_ARGUMENT",
+          "DEGENERATE_GEOMETRY",
+          "STALE_REVISION",
+          "PERMISSION_DENIED",
+          "LOCKED_LAYER",
+          "UNSUPPORTED_ENTITY",
+          "RESOURCE_LIMIT"
+        ],
+        "example": {
+          "args": {
+            "name": "Workshop",
+            "style": {
+              "arrow": 2,
+              "height": 3.5,
+              "precision": 2
+            }
+          },
+          "command": "style.define"
+        },
+        "form": "Save annotation style",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            },
+            "style": {
+              "additionalProperties": false,
+              "properties": {
+                "align": {
+                  "enum": [
+                    "left",
+                    "center",
+                    "right"
+                  ],
+                  "type": "string"
+                },
+                "alternate": {
+                  "type": "boolean"
+                },
+                "arrow": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "family": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "height": {
+                  "maximum": 10000,
+                  "minimum": 0.001,
+                  "type": "number"
+                },
+                "mask": {
+                  "type": "boolean"
+                },
+                "minus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "override": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "plus": {
+                  "maximum": 1000000,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "precision": {
+                  "maximum": 8,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "prefix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "rotation": {
+                  "maximum": 1000000000,
+                  "minimum": -1000000000,
+                  "type": "number"
+                },
+                "suffix": {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [],
+              "type": "object"
+            }
+          },
+          "required": [
+            "name",
+            "style"
+          ],
+          "type": "object"
+        },
+        "instructions": "Name an annotation style. Supply its display settings as a JSON object. Choose this preset on a new label or dimension. Later edits to the preset leave existing labels unchanged.",
+        "name": "style.define",
+        "native": false,
+        "outputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "maxLength": 96,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "type": "object"
+        },
+        "permission": "edit",
+        "preconditions": "Current doc and baseRev; model bounds +/- 1e9 mm",
+        "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+        "units": "mm",
+        "version": 1
+      },
       "ucs.activate": {
         "effect": "Activate local coordinates",
         "errors": [
@@ -19768,6 +21529,9 @@
                 "leader",
                 "centerMark",
                 "holeCallout",
+                "dimension.baseline",
+                "dimension.continued",
+                "dimension.angle",
                 "dimension.rotated",
                 "dimension.ordinateX",
                 "dimension.ordinateY",
@@ -19837,8 +21601,11 @@
   },
   "cadapp://ui/map": {
     "annotate.dimension.aligned": "Tools > aligned dimension",
+    "annotate.dimension.angle": "Tools > Angle between lines",
     "annotate.dimension.angular": "Tools > angular dimension",
     "annotate.dimension.arcLength": "Tools > arcLength dimension",
+    "annotate.dimension.baseline": "Tools > baseline dimension",
+    "annotate.dimension.continued": "Tools > continued dimension",
     "annotate.dimension.diameter": "Tools > diameter dimension",
     "annotate.dimension.horizontal": "Tools > horizontal dimension",
     "annotate.dimension.ordinateX": "Tools > ordinateX dimension",
@@ -19919,6 +21686,7 @@
     "modify.explode": "Tools > Explode geometry",
     "modify.extend": "Tools > Extend line",
     "modify.fillet": "Tools > Fillet",
+    "modify.hatch": "Tools > Edit hatch",
     "modify.insertVertex": "Tools > Insert polyline vertex",
     "modify.join": "Tools > Join to new polyline",
     "modify.layer": "Tools > Change layer",
@@ -19950,6 +21718,7 @@
     "snap.ortho": "F8",
     "snap.polar": "F10",
     "snap.toggle": "F3",
+    "style.define": "Tools > Save annotation style",
     "ucs.activate": "Tools > Activate local coordinates",
     "ucs.define": "Tools > Define local coordinates",
     "view.construction": "View > Show construction geometry",

@@ -47,7 +47,7 @@ For a local reference, retrieve cadapp://workflow/plate or cadapp://workflow/res
 
 Query drafting for the active coordinate frame, layer order and isolation. Entity queries accept color, pattern, visible and an optional window mode with bounds. Choose contain for enclosure or cross for enclosure or boundary contact. Spline enclosure uses conservative bounds and crossing uses sampled chords. Intersections support line segments, circular arcs, circles, rectangles, construction geometry and bulge polylines. A changed frame or layer arrangement sets draftingChanged in the journal.
 
-Query blocks for names, then request a single block by name. Project parts on an inserted entity to inspect transformed members. For clipboard transfer request fragment with entity IDs and use edit.paste. For exact net area and perimeter request region with the outer ID first followed by disjoint circular holes.
+Query blocks for names, then request a single block by name. Project parts on an inserted entity to inspect transformed members. For clipboard transfer request fragment with entity IDs and use edit.paste. For exact net area and perimeter request region with the outer ID first followed by non-touching interior loops.
 
 Measure returns valueRad for an included arc angle, valueMm for a linear measurement and areaMm2 for a hatch. A displayed override sets overridden and preserves the measured number. Query constraints for active drivers, formula strings and the source ID of each linked follower. Query drafting for frames, layers in order, layouts and the dependency network.
 

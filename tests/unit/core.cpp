@@ -306,7 +306,23 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
             step["requestId"] = QString::number(rev);
             return service.call(session, "cad_execute", step);
         };
-        if (rule["example"].toObject()["args"].toObject().contains("other")) {
+        if (name == "modify.hatch") {
+            auto outer = schema("draw.rectangle").value("example").toObject();
+            outer["as"] = "boundary";
+            auto hatch = schema("draw.hatch").value("example").toObject(),
+                 args = hatch["args"].toObject();
+            args["entity"] = Obj{{"ref", "boundary.entityId"}};
+            hatch["args"] = args;
+            REQUIRE(service
+                        .call(session, "cad_batch",
+                              {{"api", 1},
+                               {"doc", "d1"},
+                               {"requestId", "setup"},
+                               {"mode", "commit"},
+                               {"baseRev", 0},
+                               {"commands", Arr{outer, hatch}}})["ok"]
+                        .toBool());
+        } else if (rule["example"].toObject()["args"].toObject().contains("other")) {
             double x = name == "modify.trim" ? 20 : name == "modify.extend" ? 60 : 0;
             auto segment = [](Arr a, Arr b) {
                 return Obj{{"command", "draw.line"}, {"args", Obj{{"start", a}, {"end", b}}}};
@@ -951,4 +967,46 @@ TEST_CASE("trim a picked circle sector and enumerate analytical tangent fillets"
     }
     CHECK(tangentBlends(c, Circle{{12, 0}, 5}, 2).size() == 2);
     CHECK(tangentBlends(Arc{{0, 0}, 5, 0, fullTurn / 2}, axis, 2).size() < choices.size());
+}
+
+TEST_CASE("nested islands alternate material inside circular bulges independently of ID order") {
+    Polyline disk{{{-10, 0}, {10, 0}}, {1, 1}, true};
+    std::vector<Entity> items{
+        {1, Rectangle{{-4, -4}, {4, 4}}}, {2, Circle{{0, 0}, 3}}, {3, Circle{{0, 0}, 1}}};
+    auto lookup = [&](int id) { return byId(items, id); };
+    double area = 0;
+    REQUIRE(region(disk, {3, 1, 2}, lookup, area));
+    CHECK(std::abs(area - (108 * std::numbers::pi - 64)) < 1e-9);
+    items[2].shape = Circle{{2, 0}, 1};
+    CHECK_FALSE(region(disk, {1, 2, 3}, lookup, area));
+    items[2].shape = Circle{{9, 0}, 1};
+    CHECK_FALSE(region(disk, {3}, lookup, area));
+    items[2].shape = Circle{{15, 0}, 1};
+    CHECK_FALSE(region(disk, {3}, lookup, area));
+}
+
+TEST_CASE("continued, baseline and angle dimensions retain feature references") {
+    std::vector<Entity> model{{1, Polyline{{{0, 0}, {9, 1}, {20, 30}}, {}, false}},
+                              {2, Line{{0, 0}, {1, 0}}},
+                              {3, Line{{0, 0}, {1, 1}}}};
+    auto get = [&](int id) { return byId(model, id); };
+    Annotation mark;
+    mark.source = 1;
+    mark.type = "continued";
+    mark.vertex = 2;
+    REQUIRE(updateAnnotation(mark, get));
+    CHECK(mark.value == 11);
+    mark.type = "baseline";
+    REQUIRE(updateAnnotation(mark, get));
+    CHECK(mark.value == 20);
+    mark.vertex = 5;
+    CHECK_FALSE(updateAnnotation(mark, get));
+    CHECK(mark.orphan);
+    mark.type = "angle";
+    mark.source = 2;
+    mark.reference = 3;
+    REQUIRE(updateAnnotation(mark, get));
+    CHECK(std::abs(mark.value - fullTurn / 8) < 1e-12);
+    model[2].shape = Line{{0, 2}, {10, 2}};
+    CHECK_FALSE(updateAnnotation(mark, get));
 }

@@ -82,6 +82,22 @@ inline void setCollection(Drafting &d, const QString &command, const Obj &args) 
         d.groups[name] = std::move(ids);
     }
 }
+inline void definePreset(Drafting &d, const Obj &args) {
+    auto label = args["name"].toString();
+    checkLayer(label);
+    auto name = label.toStdString();
+    require(d.presets.contains(name) || d.presets.size() < 64, "styles", "RESOURCE_LIMIT");
+    auto a = std::make_shared<Annotation>();
+    a->type = "horizontal";
+    applyStyle(*a, args["style"].toObject());
+    require(a->overrideText.empty(), "override");
+    d.presets[name] = a;
+}
+inline Obj presetStyle(const Annotation &a) {
+    auto style = annotationData(a).value("style").toObject();
+    style["height"] = a.height;
+    return style;
+}
 inline Obj settings(const Drafting &d) {
     Arr order, frames;
     for (auto &key : d.order)
@@ -94,6 +110,11 @@ inline Obj settings(const Drafting &d) {
                {"isolated", QString::fromStdString(d.isolate)},
                {"active", QString::fromStdString(d.active)},
                {"frames", frames}};
+    Arr styles;
+    for (auto &[name, a] : d.presets)
+        styles.append(Obj{{"name", QString::fromStdString(name)}, {"style", presetStyle(*a)}});
+    if (!styles.empty())
+        result["styles"] = styles;
     Arr groups, cameras;
     for (auto &[name, members] : d.groups) {
         Arr ids;
@@ -159,6 +180,10 @@ inline Drafting readSettings(const Obj &input, const Layers &layers) {
             validate(row, schema(command)["inputSchema"].toObject(), k);
             setCollection(result, command, row.toObject());
         }
+    }
+    for (auto row : input["styles"].toArray()) {
+        validate(row, schema("style.define")["inputSchema"].toObject(), "styles.");
+        definePreset(result, row.toObject());
     }
     if (input.contains("network"))
         loadNetwork(result.network, input["network"].toObject());

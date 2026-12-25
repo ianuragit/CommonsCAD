@@ -44,7 +44,7 @@ Obj DocumentService::query(Obj q) const {
         require(region(outer->shape, holes, lookup, area), "ids", "INVALID_REGION");
         double perimeter = std::visit([](auto &v) { return v.length(); }, outer->shape);
         for (auto id : holes)
-            perimeter += std::get<Circle>(lookup(id)->shape).length();
+            perimeter += std::visit([](const auto &v) { return v.length(); }, lookup(id)->shape);
         result = {{"outer", ids.at(0)},
                   {"holes", refs},
                   {"areaMm2", area},
@@ -247,7 +247,7 @@ Obj DocumentService::query(Obj q) const {
                 if (auto a = std::get_if<Annotation>(&e.shape)) {
                     item = {{"id", identifier(e.id)}, {"orphan", a->orphan}};
                     if (!a->orphan && a->source && a->type != "centerMark")
-                        item[a->type == "angular" ? "valueRad"
+                        item[a->angular()         ? "valueRad"
                              : a->type == "hatch" ? "areaMm2"
                                                   : "valueMm"] = a->value;
                     if (!a->overrideText.empty())

@@ -84,6 +84,7 @@ Obj DocumentService::load(Obj file) {
                     drivers[k.toStdString()] = values[k].toDouble();
                 }
             }
+            require(!args.contains("preset"), "preset");
             loaded.push_back({id, construct(creationCommand(name), args), layer, drivers});
             checkDrivers(loaded.back());
             resolveBlock(loaded.back(), drafting.blocks, blockBudget);
@@ -97,10 +98,11 @@ Obj DocumentService::load(Obj file) {
             [](Entity e) { throw Failure{"CONSTRAINT_CONFLICT", identifier(e.id)}; });
         for (auto &e : loaded)
             if (auto a = std::get_if<Annotation>(&e.shape)) {
-                require(a->source < e.id && std::all_of(
-                                                a->holes.begin(), a->holes.end(),
-                                                [&](int id) { return id < e.id; }),
-                        "entity");
+                require(
+                    a->reference < e.id && a->source < e.id &&
+                        std::all_of(
+                            a->holes.begin(), a->holes.end(), [&](int id) { return id < e.id; }),
+                    "entity");
                 updateAnnotation(*a, [&](int id) { return byId(loaded, id); });
             }
         drawing = Document(std::move(loaded), std::move(layers), std::move(drafting));

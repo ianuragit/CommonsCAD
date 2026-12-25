@@ -5,8 +5,11 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | Command | Desktop | CLI | MCP | Permission | Fixture |
 |---|---|---|---|---|---|
 | annotate.dimension.aligned | Tools > aligned dimension | cad_execute | cad_execute | edit | draw.line |
+| annotate.dimension.angle | Tools > Angle between lines | cad_execute | cad_execute | edit | corner |
 | annotate.dimension.angular | Tools > angular dimension | cad_execute | cad_execute | edit | draw.arc |
 | annotate.dimension.arcLength | Tools > arcLength dimension | cad_execute | cad_execute | edit | draw.arc |
+| annotate.dimension.baseline | Tools > baseline dimension | cad_execute | cad_execute | edit | draw.polyline |
+| annotate.dimension.continued | Tools > continued dimension | cad_execute | cad_execute | edit | draw.polyline |
 | annotate.dimension.diameter | Tools > diameter dimension | cad_execute | cad_execute | edit | draw.circle |
 | annotate.dimension.horizontal | Tools > horizontal dimension | cad_execute | cad_execute | edit | draw.line |
 | annotate.dimension.ordinateX | Tools > ordinateX dimension | cad_execute | cad_execute | edit | draw.point |
@@ -72,6 +75,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.explode | Tools > Explode geometry | cad_execute | cad_execute | edit | draw.polyline |
 | modify.extend | Tools > Extend line | cad_execute | cad_execute | edit | modify.extend |
 | modify.fillet | Tools > Fillet | cad_execute | cad_execute | edit | corner |
+| modify.hatch | Tools > Edit hatch | cad_execute | cad_execute | edit | draw.hatch |
 | modify.insertVertex | Tools > Insert polyline vertex | cad_execute | cad_execute | edit | draw.polyline |
 | modify.join | Tools > Join to new polyline | cad_execute | cad_execute | edit | modify.join |
 | modify.layer | Tools > Change layer | cad_execute | cad_execute | edit | draw.line |
@@ -92,6 +96,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.trim | Tools > Trim line | cad_execute | cad_execute | edit | modify.trim |
 | modify.vertex | Tools > Edit vertex | cad_execute | cad_execute | edit | draw.line |
 | parameter.define | Tools > Named parameter | cad_execute | cad_execute | edit | blank |
+| style.define | Tools > Save annotation style | cad_execute | cad_execute | edit | blank |
 | ucs.activate | Tools > Activate local coordinates | cad_execute | cad_execute | edit | blank |
 | ucs.define | Tools > Define local coordinates | cad_execute | cad_execute | edit | blank |
 | view.define | Tools > Save named view | cad_execute | cad_execute | edit | blank |

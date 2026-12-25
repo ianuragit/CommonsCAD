@@ -366,7 +366,9 @@ struct Annotation {
     }
     Point position;
     double height = 3;
-    int source = 0;
+    int source = 0, reference = 0, vertex = 0;
+    bool angular() const { return type == "angular" || type == "angle"; }
+    bool chain() const { return type == "continued" || type == "baseline"; }
     std::vector<int> holes;
     // Derived fields refreshed from referenced IDs before a patch is committed.
     bool orphan = false;

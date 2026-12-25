@@ -62,8 +62,8 @@ static const QMap<QString, QString> remedies = {
     {"REDUNDANT_CONSTRAINT",
      "The driver duplicates an existing restriction. Keep only one independent driver."},
     {"INVALID_REGION",
-     "Supply a rectangle, simple straight polygon or circle first, followed by disjoint interior "
-     "circles with positive clearance."},
+     "Supply a closed simple polyline, rectangle or circle. Include only non-touching interior "
+     "loops. Nested loops alternate void and material."},
     {"HIDDEN_LAYER", "Make the layer visible and thaw it before isolating it."},
     {"DISCONNECTED",
      "Join endpoints within model tolerance. Reverse or trim the source before retrying."},
@@ -492,6 +492,18 @@ static Obj buildCommands() {
         rule["inputSchema"] = input;
         result[id] = rule;
     };
+    form("style.define", "Save annotation style",
+         "Name an annotation style. Supply its display settings as a JSON object. Choose this "
+         "preset on a new label or dimension. Later edits to the preset leave existing labels "
+         "unchanged.",
+         {{"name", text()}, {"style", style}},
+         {{"name", "Workshop"}, {"style", Obj{{"height", 3.5}, {"precision", 2}, {"arrow", 2}}}});
+    {
+        auto rule = result["style.define"].toObject();
+        rule["outputSchema"] = object({{"name", text()}}, {"name"});
+        rule["effect"] = "Save a reusable annotation preset";
+        result["style.define"] = rule;
+    }
     auto message = Obj{{"type", "string"}, {"minLength", 1}, {"maxLength", 1024}};
     form("draw.leader", "Leader and symbols",
          "Enter label position, text and one or more arrow tips. Select a symbol. Heights and "
@@ -547,8 +559,9 @@ static Obj buildCommands() {
              : center            ? "Choose a circle for an associative center cross."
              : kind == "rotated" ? "Choose a line or rectangle. Specify the measurement axis in "
                                    "radians from world X."
-             : hatch ? "Select a circle, rectangle or simple straight polygon. Holes must be "
-                       "disjoint interior circles. Angle in radians and spacing in mm."
+             : hatch ? "Select a circle, rectangle or closed simple polyline with optional arcs. "
+                       "Interior loops must not touch. Nested islands use even-odd fill. Angles in "
+                       "radians."
              : round ? "Select a circle and position its measured label."
                      : "Select a line or rectangle and position its measured label.",
              inputs, example, true);
@@ -566,6 +579,38 @@ static Obj buildCommands() {
         else if (!center)
             options(id, {{"style", style}});
     }
+    for (QString kind : {"continued", "baseline", "angle"}) {
+        bool angle = kind == "angle";
+        auto id = "annotate.dimension." + kind;
+        Obj attrs{{"entity", target}, {"position", p}},
+            example{{"entity", "e1"}, {"position", Arr{10, -5}}};
+        if (angle) {
+            attrs["other"] = target;
+            example["other"] = "e2";
+        } else {
+            attrs["vertex"] = Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 255}};
+            attrs["axis"] = n;
+            example["vertex"] = 1;
+            example["axis"] = 0;
+        }
+        form(id, angle ? "Angle between lines" : kind + " dimension",
+             angle ? "Select two nonparallel lines. Their directed vectors define the included "
+                     "angle from zero to 180 degrees. The API returns radians."
+             : kind == "baseline"
+                 ? "Select a polyline. Measure from vertex zero to vertex N projected along axis "
+                   "in radians. Stagger label positions for successive dimensions."
+                 : "Select a polyline. Measure vertex N-1 to vertex N projected on axis in "
+                   "radians. Reuse position for the next dimension.",
+             attrs, example, true);
+        auto rule = result[id].toObject();
+        rule["fixture"] = angle ? "draw.line" : "draw.polyline";
+        result[id] = rule;
+        options(id, {{"style", style}});
+    }
+    for (auto id : result.keys())
+        if (id.startsWith("annotate.dimension.") || id == "draw.text" || id == "draw.leader" ||
+            id == "draw.holeCallout")
+            options(id, {{"preset", text()}});
     auto edit = [&](QString name, QString title, QString guide, Obj attributes, Obj example,
                     QString exampleTool = "draw.line") {
         attributes["entity"] = target;
@@ -579,6 +624,23 @@ static Obj buildCommands() {
             " e1.";
         result[name] = definition;
     };
+    edit("modify.hatch", "Edit hatch",
+         "Select an associative hatch. Set the solid or section pattern, world origin, angle in "
+         "radians and spacing in mm. Existing boundary links remain.",
+         {{"pattern", choice({"section", "solid"})},
+          {"angle", n},
+          {"spacing", sizeRule},
+          {"origin", p}},
+         {{"pattern", "section"}, {"angle", .5}, {"spacing", 4}, {"origin", o}}, "draw.hatch");
+    {
+        auto rule = result["modify.hatch"].toObject(), example = rule["example"].toObject(),
+             args = example["args"].toObject();
+        args["entity"] = "e2";
+        example["args"] = args;
+        rule["example"] = example;
+        rule["preconditions"] = "Unlocked hatch. Example uses e2 hatched from rectangle e1.";
+        result["modify.hatch"] = rule;
+    }
     edit("modify.text", "Edit text",
          "Replace literal text or a leader label. Newlines are preserved.", {{"text", message}},
          {{"text", "FINISH BOTH FACES"}}, "draw.text");
@@ -876,6 +938,9 @@ static Obj buildTools() {
                               "leader",
                               "centerMark",
                               "holeCallout",
+                              "dimension.baseline",
+                              "dimension.continued",
+                              "dimension.angle",
                               "dimension.rotated",
                               "dimension.ordinateX",
                               "dimension.ordinateY",

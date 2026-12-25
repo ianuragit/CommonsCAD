@@ -119,7 +119,10 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                 auto args = step["args"].toObject();
                 validate(args, schema(name)["inputSchema"].toObject(), "args.");
                 int id = 0;
-                if (name == "parameter.define") {
+                if (name == "style.define") {
+                    definePreset(patch.newSettings, args);
+                    output = {{"name", args["name"]}};
+                } else if (name == "parameter.define") {
                     auto key = args["name"].toString().toStdString();
                     require(sketch::identifierValid(key), "name");
                     patch.newSettings.network.parameters[key] =
@@ -385,6 +388,8 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                             return identifier(aliases[ref]);
                         };
                         args["entity"] = resolve(args["entity"]);
+                        if (args.contains("other"))
+                            args["other"] = resolve(args["other"]);
                         if (args.contains("holes")) {
                             Arr holes;
                             for (auto v : args["holes"].toArray())
@@ -395,6 +400,21 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                     require(patch.after.contains(layer), "layer");
                     require(!patch.after.at(layer).locked, "layer", "LOCKED_LAYER");
                     id = drawing.nextId() + int(patch.added.size());
+                    if (args.contains("preset")) {
+                        auto key = args.take("preset").toString().toStdString();
+                        auto &table = patch.newSettings.presets;
+                        require(table.contains(key), "preset");
+                        auto style = presetStyle(*table.at(key));
+                        if (name == "draw.text" || name == "draw.leader") {
+                            for (auto k :
+                                 {"precision", "alternate", "prefix", "suffix", "plus", "minus"})
+                                style.remove(k);
+                        }
+                        auto overrides = args.value("style").toObject();
+                        for (auto k : overrides.keys())
+                            style[k] = overrides.value(k);
+                        args["style"] = style;
+                    }
                     patch.added.push_back({id, construct(name, args), layer});
                     resolveBlock(patch.added.back(), patch.newSettings.blocks, blockBudget);
                     created.append(commit ? identifier(id) : "preview:" + QString::number(id));
@@ -478,7 +498,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                 auto affected = [&](int key) {
                     return modified.contains(identifier(key)) || !lookup(key);
                 };
-                if (!affected(mark.source) &&
+                if (!affected(mark.source) && (!mark.reference || !affected(mark.reference)) &&
                     !std::any_of(mark.holes.begin(), mark.holes.end(), affected) &&
                     !patch.changed.contains(i))
                     continue;

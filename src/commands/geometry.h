@@ -28,7 +28,7 @@ inline void applyStyle(Annotation &a, const Obj &s) {
     if (a.literal())
         for (auto k : {"precision", "plus", "minus", "alternate", "override", "prefix", "suffix"})
             require(!s.contains(k), k);
-    if (a.type == "angular")
+    if (a.angular())
         require(!a.alternate, "alternate");
 }
 inline Obj annotationData(const Annotation &a) {
@@ -58,7 +58,11 @@ inline Obj annotationData(const Annotation &a) {
         }
     } else {
         row["entity"] = identifier(a.source);
-        if (a.type == "rotated")
+        if (a.type == "angle")
+            row["other"] = identifier(a.reference);
+        if (a.chain())
+            row["vertex"] = a.vertex;
+        if (a.type == "rotated" || a.chain())
             row["axis"] = a.axis;
         if (a.height != 3)
             s["height"] = a.height;
@@ -223,6 +227,9 @@ inline Shape construct(QString command, Obj args) {
         Annotation mark;
         mark.type = command.section('.', -1).toStdString();
         mark.position = point(args["position"]);
+        mark.vertex = args.value("vertex").toInt();
+        if (mark.type == "angle")
+            mark.reference = entityNumber(args.value("other"));
         mark.axis = args.value("axis").toDouble();
         if (mark.type == "leader") {
             for (auto t : args["tips"].toArray())

@@ -149,7 +149,7 @@ def native_schema():
             parameters = schema["inputSchema"]
             variants.append(dict(type="object", additionalProperties=False,
                                  required=["type", "id", *parameters["required"]],
-                                 properties=dict(parameters["properties"],
+                                 properties=dict({k:v for k,v in parameters["properties"].items() if k!="preset"},
                                                  constraints=dict(type="object", minProperties=1, maxProperties=4,
                                                  additionalProperties={"type":"number","exclusiveMinimum":0}),
                                                  type={"const":name.split(".",1)[1]},
@@ -170,7 +170,8 @@ def native_schema():
                                   properties={k:v for k,v in catalogue["cadapp://schema/api"]["commands"]["block.define"]["inputSchema"]["properties"].items() if k!="name"})),
                               drafting=dict(type="object", additionalProperties=False,
                                             required=["order","isolated","active","frames"],
-                                            properties=dict(groups=dict(type="array",maxItems=128,items=catalogue["cadapp://schema/api"]["commands"]["group.set"]["inputSchema"]),
+                                            properties=dict(styles=dict(type="array",maxItems=64,items=catalogue["cadapp://schema/api"]["commands"]["style.define"]["inputSchema"]),
+                                                groups=dict(type="array",maxItems=128,items=catalogue["cadapp://schema/api"]["commands"]["group.set"]["inputSchema"]),
                                                 views=dict(type="array",maxItems=64,items=catalogue["cadapp://schema/api"]["commands"]["view.define"]["inputSchema"]),
                                                 network=dict(type="object", additionalProperties=False,required=["parameters","links","bindings"],
                                                 properties={k:dict(type="array",maxItems=limit,items=catalogue["cadapp://schema/api"]["commands"][cmd]["inputSchema"]) for k,cmd,limit in
@@ -289,6 +290,10 @@ def get_previews(use_mcp, fixture_name, names):
             lines = [dict(command="draw.line", args=dict(start=[0,0],end=[40,0])),
                      dict(command="draw.line", args=dict(start=[x,0 if fixture_name=="modify.join" else -10],end=[x,40]))]
             send("cad_batch",dict(params, commands=lines))
+        elif fixture_name == "draw.hatch":
+            outer = dict(registry["draw.rectangle"]["example"], **{"as":"boundary"})
+            hatch = dict(command="draw.hatch",args=dict(entity={"ref":"boundary.entityId"},pattern="section",holes=[]))
+            send("cad_batch", dict(params,commands=[outer,hatch]))
         elif fixture_name:
             send("cad_execute",dict(params, **registry[fixture_name]["example"]))
         params.update(baseRev=int(bool(fixture_name)), mode="preview")
@@ -391,3 +396,33 @@ with tempfile.TemporaryDirectory() as folder:
     subprocess.check_output([cli, "convert", drawing, pdf, "--layout", "Bracket",
                              "--layout", "Bore detail"])
     assert pdf.read_bytes().startswith(b"%PDF-") and json.loads(drawing.read_bytes()) == original
+
+with tempfile.TemporaryDirectory() as folder:
+    output = Path(folder) / "inspection.cad2d"
+    def step(command, **values):
+        return dict(command=command,args=values)
+    steps = [step("style.define", name="Inspection", style=dict(height=4.5,precision=2)),
+             dict(step("draw.line",start=[0,0],end=[40,0]), **{"as":"x"}),
+             dict(step("draw.line",start=[0,0],end=[5,10]), **{"as":"y"}),
+             step("annotate.dimension.angle",entity={"ref":"x.entityId"},
+                  other={"ref":"y.entityId"},position=[10,8],preset="Inspection")]
+    subprocess.check_output([cli,"run","-","--json","--save-new",output,*grant],
+        input=json.dumps(dict(batch,commands=steps)).encode())
+    label = json.loads(output.read_bytes())["geometry"][2]
+    assert label["style"] == {"height":4.5,"precision":2} and label["other"]=="e2"
+    with subprocess.Popen([mcp,"--stdio","--headless","--open",output,*grant],stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE) as proc:
+        rpc("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="test",version="1")))
+        rpc("notifications/initialized",notify=True)
+        doc = tool("cad_session")["doc"]
+        def measured():
+            return tool("cad_query",api=1,doc=doc,query="measure",ids=["e3"])["data"]["items"][0]
+        assert math.isclose(measured()["valueRad"], math.atan2(10,5))
+        assert tool("cad_execute",api=1,doc=doc,baseRev=0,mode="commit",requestId="update",
+            **step("modify.vertex",entity="e2",index=1,position=[0,10]))["ok"]
+        assert math.isclose(measured()["valueRad"], math.pi/2)
+        assert tool("cad_execute",api=1,doc=doc,baseRev=1,mode="commit",requestId="group",
+            **step("group.set",name="Axes",ids=["e1","e2"]))["ok"]
+        assert tool("cad_query",api=1,doc=doc,query="entities",group="Axes")["data"]["total"] == 2
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0

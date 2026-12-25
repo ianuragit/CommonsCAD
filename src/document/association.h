@@ -5,65 +5,7 @@
 namespace cad {
 using Lookup = std::function<const Entity *(int)>;
 // A material region is explicit. Do not infer holes from containment alone.
-inline bool region(const Shape &outer, const std::vector<int> &holes, const Lookup &lookup,
-                   double &area) {
-    auto r = std::get_if<Rectangle>(&outer);
-    auto disk = std::get_if<Circle>(&outer);
-    auto poly = std::get_if<Polyline>(&outer);
-    if (poly) {
-        if (!poly->closed || poly->count() < 3 ||
-            std::any_of(poly->bulges.begin(), poly->bulges.end(), [](double x) { return x != 0; }))
-            return false;
-        for (size_t i = 0; i < poly->count(); ++i)
-            for (size_t j = 0; j < i; ++j) {
-                auto hit = intersect(poly->chord(i), poly->chord(j));
-                if (hit.overlap ||
-                    (!hit.points.empty() && j + 1 != i && !(j == 0 && i + 1 == poly->count())))
-                    return false;
-            }
-        area = std::abs(poly->signedArea());
-        if (area < 1e-12)
-            return false;
-    }
-    if (!poly && !r && !disk)
-        return false;
-    if (!poly)
-        area = r ? r->area() : disk->area();
-    std::vector<Circle> seen;
-    for (int id : holes) {
-        auto target = lookup(id);
-        auto c = target ? std::get_if<Circle>(&target->shape) : nullptr;
-        if (!c)
-            return false;
-        auto eps = tolerance(c->center);
-        if (poly) {
-            bool inside = false;
-            for (size_t i = 0; i < poly->count(); ++i) {
-                auto line = poly->chord(i);
-                if (line.distance(c->center) <= c->radius + eps)
-                    return false;
-                auto [a, b] = line;
-                if ((a.y > c->center.y) != (b.y > c->center.y) &&
-                    c->center.x < a.x + (b.x - a.x) * (c->center.y - a.y) / (b.y - a.y))
-                    inside = !inside;
-            }
-            if (!inside)
-                return false;
-        } else if (r) {
-            auto b = c->bounds();
-            if (b.low.x <= r->low.x + eps || b.low.y <= r->low.y + eps ||
-                b.high.x >= r->high.x - eps || b.high.y >= r->high.y - eps)
-                return false;
-        } else if ((disk->center - c->center).norm() + c->radius >= disk->radius - eps)
-            return false;
-        for (auto other : seen)
-            if ((c->center - other.center).norm() <= c->radius + other.radius + eps)
-                return false;
-        seen.push_back(*c);
-        area -= c->area();
-    }
-    return true;
-}
+bool region(const Shape &outer, const std::vector<int> &holes, const Lookup &lookup, double &area);
 inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
     if (mark.literal())
         return true;
@@ -80,6 +22,20 @@ inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
         mark.a = box.low;
         mark.b = box.high;
         mark.position = box.low;
+    } else if (mark.type == "angle") {
+        auto other = lookup(mark.reference);
+        auto a = std::get_if<Line>(&shape), b = other ? std::get_if<Line>(&other->shape) : nullptr;
+        if (!a || !b)
+            return false;
+        auto u = a->end - a->start, v = b->end - b->start;
+        auto det = cross(u, v);
+        if (std::abs(det) <= 1e-12 * u.norm() * v.norm())
+            return false;
+        mark.a = a->start + u * (cross(b->start - a->start, v) / det);
+        mark.b = mark.a;
+        if (!mark.a.valid())
+            return false;
+        mark.value = std::atan2(std::abs(det), u.dot(v));
     } else if (mark.type == "arcLength" || mark.type == "angular") {
         auto arc = std::get_if<Arc>(&shape);
         if (!arc)
@@ -110,7 +66,13 @@ inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
         mark.b = c->center + axis;
         mark.value = c->radius * (mark.type == "radius" ? 1 : 2);
     } else {
-        if (auto l = std::get_if<Line>(&shape)) {
+        if (mark.chain()) {
+            auto path = std::get_if<Polyline>(&shape);
+            if (!path || mark.vertex < 1 || size_t(mark.vertex) >= path->vertices.size())
+                return false;
+            mark.a = path->vertices[mark.type == "continued" ? mark.vertex - 1 : 0];
+            mark.b = path->vertices[mark.vertex];
+        } else if (auto l = std::get_if<Line>(&shape)) {
             mark.a = l->start;
             mark.b = l->end;
         } else if (auto r = std::get_if<Rectangle>(&shape)) {
@@ -119,7 +81,8 @@ inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
         } else
             return false;
         auto d = mark.b - mark.a;
-        mark.value = mark.type == "rotated"      ? std::abs(d.dot(rotated({1, 0}, mark.axis)))
+        mark.value = (mark.type == "rotated" || mark.chain())
+                         ? std::abs(d.dot(rotated({1, 0}, mark.axis)))
                      : mark.type == "horizontal" ? std::abs(d.x)
                      : mark.type == "vertical"   ? std::abs(d.y)
                                                  : d.norm();
