@@ -459,6 +459,11 @@ class Ui : public QObject {
                 "\n");
             client.flush();
         };
+        server.prepare = [] { return true; };
+        request("commit", "busy");
+        QTRY_VERIFY(client.canReadLine());
+        QVERIFY(client.readLine().contains("UI_BUSY"));
+        server.prepare = [] { return false; };
         request("commit", "first");
         QTRY_VERIFY(client.canReadLine());
         QVERIFY(client.readLine().contains("PERMISSION_DENIED"));

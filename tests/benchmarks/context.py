@@ -53,6 +53,9 @@ def run(executable, path):
         target = dict(doc=handle, api=1)
         summary = call("cad_query", **target, query="summary")
         assert summary["data"]["counts"] == {"line": 100000}
+        assert summary["data"]["byLayer"] == {"0":100000}
+        assert summary["data"]["permissions"] == ["inspect","edit"]
+        assert summary["data"]["orphaned"] == summary["data"]["constrained"] == 0
         assert wire[-1][1] <= 1000 * 4
         begin = len(wire)
         selected = call("cad_query", **target, query="entities", fields=["id", "end"],

@@ -39,9 +39,23 @@ Obj DocumentService::call(Session &session, QString tool, Obj input) {
         } else {
             require(session.inspect, "inspect", "PERMISSION_DENIED");
             require(input["doc"] == handle, "doc", "DOCUMENT_NOT_FOUND");
-            if (tool == "cad_query")
+            if (tool == "cad_query") {
                 data = query(input);
-            else
+                if (input["query"] == "summary") {
+                    Arr grants{"inspect"};
+                    if (session.edit)
+                        grants.append("edit");
+                    if (session.desktop || session.destructive)
+                        grants.append("delete");
+                    if (!session.destination.isEmpty())
+                        grants.append("saveNew");
+                    if (!session.exportPath.isEmpty())
+                        grants.append("exportNew");
+                    data["permissions"] = grants;
+                    require(compact(data).size() <= input.value("bytes").toInt(8192), "bytes",
+                            "RESPONSE_TOO_LARGE");
+                }
+            } else
                 return mutate(session, tool, input);
         }
         Obj response{{"ok", true}, {"data", data}};
@@ -540,7 +554,8 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         if (!results.empty())
             data["results"] = results;
         if (commit) {
-            drawing.commit(std::move(patch), session.id.toStdString());
+            drawing.commit(std::move(patch),
+                           session.desktop ? "Desktop" : session.id.toStdString());
             data["undoId"] = "u" + QString::number(drawing.revision());
         } else if (session.desktop && input["mode"] == "preview") {
             for (auto &[_, pair] : patch.changed)

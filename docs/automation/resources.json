@@ -10686,7 +10686,7 @@
     "code": "UI_BUSY",
     "guide": "cadapp://errors/UI_BUSY",
     "message": "ui busy",
-    "remedy": "Attach to a desktop drawing to query UI state."
+    "remedy": "Attach to a desktop drawing to query UI state. Wait for the owner to close any modal dialog and inspect the revision before editing."
   },
   "cadapp://errors/UNKNOWN_COMMAND": {
     "code": "UNKNOWN_COMMAND",

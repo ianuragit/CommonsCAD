@@ -1,6 +1,6 @@
 # Requirements and verification
 
-The 1.0 gates remain open. Local checks use Linux x64, Qt 6.8.2 and an offscreen Qt platform. Windows 11 x64 and macOS 14+ on both architectures remain unverified for every row. The evidence column also lists outstanding acceptance criteria. Partial means some behavior has test coverage and the full acceptance case remains outstanding.
+The 1.0 gates remain open. Local checks use Linux x64, Qt 6.8.2 and an offscreen Qt platform. The [native CI run for dab75ed](https://github.com/ianuragit/CommonsCAD/actions/runs/51784049424) provides per-platform build and test results for that revision. Hosted CI alone does not establish Windows 11 or macOS 14 compatibility. The evidence column also lists outstanding acceptance criteria. Partial means some behavior has test coverage and the full acceptance case remains outstanding.
 
 | ID | Scope | Implementation | Evidence or next test | Status |
 |---|---|---|---|---|
@@ -39,7 +39,7 @@ The 1.0 gates remain open. Local checks use Linux x64, Qt 6.8.2 and an offscreen
 | B13 | Generate guide and validate every documented command/workflow/schema/example | automation, mcp, cli | tests/protocol/check.py. No stale or missing guide references; complete catalogue-to-interface parity | Partial |
 | B14 | Run packaged CLI and MCP without developer environment, cloud service or external model | workflows, packaging | native Actions run required. Local integration works on all target platforms, install paths documented | Partial |
 | B15 | Token/byte/call benchmark and full-state comparison | geometry, automation | tests/benchmarks/context.py. Reproducible cold/warm totals and budget results per Section 9.9, geometry verified | Partial |
-| B16 | Agent requests exact measurement/contour topology/constraint status on nontrivial drawing | geometry, document, commands | tests/unit/core.cpp. Correct world units, IDs, numerical results and limitations; no reliance on screenshot estimates | Partial |
+| B16 | Agent requests exact measurement/contour topology/constraint status on nontrivial drawing | geometry, document, commands | tests/unit/core.cpp and tests/protocol/check.py. Coverage includes connected line chains, gap thresholds, crossing polylines, overlaps and nested circles. no reliance on screenshot estimates | Partial |
 
 ## Drafting catalogue
 

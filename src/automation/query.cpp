@@ -109,11 +109,19 @@ Obj DocumentService::query(Obj q) const {
     } else if (name == "layers")
         result["layers"] = layerData(drawing.layers());
     else if (name == "summary") {
-        Obj counts;
+        Obj counts, byLayer;
+        int constrained = 0, orphans = 0;
+        auto &network = drawing.drafting().network;
         std::optional<Box> box;
         for (auto &e : drawing.entities()) {
             auto key = kind(e.shape);
             counts[key] = counts[key].toInt() + 1;
+            auto layer = QString::fromStdString(e.layer);
+            byLayer[layer] = byLayer.value(layer).toInt() + 1;
+            if (!e.drivers.empty() || network.links.contains(e.id))
+                ++constrained;
+            if (auto mark = std::get_if<Annotation>(&e.shape); mark && mark->orphan)
+                ++orphans;
             if (std::holds_alternative<Construction>(e.shape))
                 continue;
             auto b = bounds(e.shape);
@@ -124,12 +132,19 @@ Obj DocumentService::query(Obj q) const {
         }
         result = {
             {"units", "mm"}, {"counts", counts}, {"dirty", drawing.dirty()}, {"space", "model"}};
+        result["byLayer"] = byLayer;
+        result["constrained"] = constrained;
+        result["orphaned"] = orphans;
+        result["frame"] = QString::fromStdString(drawing.drafting().active);
         if (box)
             result["bounds"] = boxArray(*box);
     } else if (name == "history") {
         for (bool redo : {false, true})
-            if (auto edit = drawing.top(redo))
+            if (auto edit = drawing.top(redo)) {
                 result[redo ? "redo" : "undo"] = "u" + QString::number(edit->id);
+                result[redo ? "redoOrigin" : "undoOrigin"] =
+                    edit->origin == "Desktop" ? "Desktop" : "Automation";
+            }
     } else if (name == "changes") {
         require(q.contains("since"), "since", "MISSING_ARGUMENT");
         int since = q["since"].toInt();

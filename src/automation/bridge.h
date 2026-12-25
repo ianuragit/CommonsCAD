@@ -24,6 +24,7 @@ class Bridge : public QObject {
     explicit Bridge(DocumentService &service, QObject *parent);
     std::function<void(QString)> status;
     std::function<void()> edited;
+    std::function<bool()> prepare;
     void listen();
     void approve(bool edit);
     void stop();

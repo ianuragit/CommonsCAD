@@ -79,7 +79,8 @@ static const QMap<QString, QString> remedies = {
     {"DXF_UNITS",
      "Choose drawing units or use convert --input-units mm, cm, m or in for unitless DXF."},
     {"LOSSY_EXPORT", "Repair orphaned references or choose a supported lossless format."},
-    {"UI_BUSY", "Attach to a desktop drawing to query UI state."},
+    {"UI_BUSY", "Attach to a desktop drawing to query UI state. Wait for the owner to close any "
+                "modal dialog and inspect the revision before editing."},
     {"LOCKED_LAYER", "Choose an unlocked layer. Ask the owner before unlocking."},
     {"FILE_ERROR",
      "Choose a readable drawing or a fresh writable destination. Existing output is protected."},

@@ -96,6 +96,8 @@ with subprocess.Popen([mcp, "--stdio", "--headless", *grant], stdin=subprocess.P
     rpc("notifications/initialized", notify=True)
     assert tool("cad_session")["doc"] == "d1"
     assert tool("cad_batch", **batch)["rev"] == 1
+    history = tool("cad_query",api=1,doc="d1",query="history")["data"]
+    assert history["undoOrigin"]=="Automation"
     assert tool("cad_batch", **batch)["rev"] == 1
     def query(**kwargs):
         return tool("cad_query", api=1, doc="d1", query="entities", **kwargs)

@@ -279,6 +279,21 @@ Window::Window(bool enableRecovery)
             current["error"] = lastError;
         service.setUiState(current);
     };
+    bridge->prepare = [=, this] {
+        auto snapshot = canvas->state();
+        auto focus = QApplication::focusWidget();
+        auto modal = QApplication::activeModalWidget();
+        if (focus && isAncestorOf(focus))
+            snapshot["focus"] = focus->objectName();
+        if (modal)
+            snapshot["modal"] =
+                modal->objectName().isEmpty() ? QStringLiteral("dialog") : modal->objectName();
+        snapshot["layer"] = layers->currentText();
+        if (!lastError.empty())
+            snapshot["error"] = lastError;
+        service.setUiState(snapshot);
+        return modal != nullptr;
+    };
     auto view = menuBar()->addMenu(tr("&View"));
     auto zoom = view->addAction(tr("Zoom window"));
     zoom->setObjectName("view.zoomWindow");

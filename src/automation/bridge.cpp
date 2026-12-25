@@ -95,7 +95,15 @@ void Bridge::receive() {
             return stop();
         auto tool = request["tool"].toString();
         auto rev = service.model().revision();
-        auto reply = service.call(session, tool, request["input"].toObject());
+        bool busy = prepare && prepare();
+        bool write = tool == "cad_execute" || tool == "cad_batch" || tool == "cad_history" ||
+                     tool == "cad_files";
+        auto reply = busy && write ? error({"UI_BUSY", "dialog"})
+                                   : service.call(session, tool, request["input"].toObject());
+        if (busy && write) {
+            reply["doc"] = service.doc();
+            reply["rev"] = rev;
+        }
         auto operation = tools().contains(tool) ? tool : tr("unknown");
         auto outcome = reply["ok"].toBool()
                            ? QStringLiteral("OK")
