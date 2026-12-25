@@ -1136,6 +1136,48 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
            start);
     action(help, "help.context", tr("What can I do now?"), QKeySequence(Qt::Key_F1),
            [=] { show(state->text() + "\n" + compact(canvas->state())); });
+    auto browse = [this](QString selected) {
+        QDialog dialog(this);
+        dialog.setObjectName("reference");
+        dialog.setWindowTitle(tr("Local command and workflow reference"));
+        dialog.resize(760, 580);
+        auto column = new QVBoxLayout(&dialog);
+        auto picker = new QComboBox;
+        picker->setObjectName("reference.uri");
+        picker->setAccessibleName(tr("Guide resource"));
+        picker->setEditable(true);
+        picker->setInsertPolicy(QComboBox::NoInsert);
+        auto library = resources();
+        picker->addItems(library.keys());
+        picker->completer()->setFilterMode(Qt::MatchContains);
+        auto text = new QPlainTextEdit;
+        text->setObjectName("reference.content");
+        text->setAccessibleName(tr("Local operating instructions"));
+        text->setReadOnly(true);
+        text->setTabChangesFocus(true);
+        column->addWidget(picker);
+        column->addWidget(text);
+        auto controls = new QDialogButtonBox(QDialogButtonBox::Close);
+        auto copy = controls->addButton(tr("Copy resource"), QDialogButtonBox::ActionRole);
+        copy->setObjectName("reference.copy");
+        column->addWidget(controls);
+        auto display = [&](QString uri) {
+            auto valid = library.contains(uri);
+            copy->setEnabled(valid);
+            text->setPlainText(
+                valid ? QString::fromUtf8(QJsonDocument(library.value(uri).toObject()).toJson())
+                      : tr("Choose a matching resource."));
+        };
+        connect(picker, &QComboBox::currentTextChanged, &dialog, display);
+        connect(copy, &QPushButton::clicked, &dialog,
+                [&] { QApplication::clipboard()->setText(text->toPlainText()); });
+        connect(controls, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        picker->setCurrentText(selected);
+        display(selected);
+        dialog.exec();
+    };
+    action(help, "guide.browse", tr("Local command and workflow reference"), {},
+           [=] { browse("cadapp://guide/start"); });
     button("guide.start", tr("Quick start"), start);
     button("guide.copy", tr("Copy guide"), [] { QApplication::clipboard()->setText(guide()); });
     button("drawing.inspect", tr("Inspect drawing"), [=, this] {
@@ -1160,10 +1202,7 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
             copy(data);
         }
     });
-    button("workflow.show", tr("Example workflow"), [=] {
-        show(tr("Ctrl+L, L, Enter. Enter 0,0 then 30,40. Select the line in Entities to inspect "
-                "its endpoints. Undo with Ctrl+Z outside text fields."));
-    });
+    button("workflow.show", tr("Example workflow"), [=] { browse("cadapp://workflow/plate"); });
     heading(layout, tr("Local connections"));
     auto status = new QLabel;
     status->setObjectName("connection.status");

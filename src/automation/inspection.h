@@ -97,14 +97,16 @@ inline Obj inspectDrawing(const Document &model, const Obj &q) {
     // without granting a file path or maintaining a second export rule set.
     if (q.contains("version")) {
         int version = q["version"].toString().toInt();
-        Obj dxf{{"version", version}};
+        Obj losses, dxf{{"version", version}};
         try {
-            dxf["bytes"] = writeDxf(model, version).size();
+            dxf["bytes"] = writeDxf(model, version, &losses).size();
             dxf["ok"] = true;
         } catch (Failure f) {
             dxf["ok"] = false;
             dxf["firstError"] = error(f).value("error");
         }
+        if (!losses.empty())
+            dxf["losses"] = losses;
         out["dxf"] = dxf;
     }
     return out;

@@ -5,10 +5,12 @@
 class QListWidget;
 class QFormLayout;
 class QLabel;
+class QPlainTextEdit;
 namespace cad {
 class Palette : public QDialog {
     QListWidget *choices;
     QFormLayout *fields;
+    QPlainTextEdit *report;
     QLabel *guide, *feedback, *previewImage;
     QString selection, layer;
     int revision;

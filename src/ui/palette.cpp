@@ -56,13 +56,21 @@ Palette::Palette(QWidget *parent, QString selected, QString current, int rev,
     fields = new QFormLayout(container);
     scroll->setWidget(container);
     content->addWidget(scroll, 1);
+    report = new QPlainTextEdit;
+    report->setObjectName("palette.report");
+    report->setAccessibleName(tr("Definitions to remove"));
+    report->setReadOnly(true);
+    report->hide();
+    content->addWidget(report, 1);
     feedback = makeLabel("palette.result");
     auto buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     auto preview = buttons->addButton(tr("Validate and preview"), QDialogButtonBox::ActionRole);
     auto copyHelp = buttons->addButton(tr("Copy help"), QDialogButtonBox::HelpRole);
     copyHelp->setObjectName("palette.copy");
     connect(copyHelp, &QPushButton::clicked, this, [this] {
-        QApplication::clipboard()->setText(guide->text() + "\n" + feedback->text());
+        QApplication::clipboard()->setText(
+            guide->text() + "\n" + feedback->text() +
+            (report->isVisible() ? "\n" + report->toPlainText() : QString{}));
     });
     auto commit = buttons->addButton(tr("Apply"), QDialogButtonBox::AcceptRole);
     preview->setObjectName("palette.validate");
@@ -127,6 +135,7 @@ void Palette::populate() {
     while (fields->rowCount())
         fields->removeRow(0);
     previewImage->hide();
+    report->hide();
     guide->clear();
     feedback->clear();
     if (!choices->currentItem())
@@ -183,6 +192,7 @@ void Palette::populate() {
             field = edit;
         }
         auto invalidate = [this] {
+            report->hide();
             previewImage->hide();
             feedback->clear();
         };
@@ -289,6 +299,7 @@ void Palette::showPreview(const Document &model, const std::vector<Entity> &item
     previewImage->show();
 }
 void Palette::apply(bool preview) {
+    report->hide();
     previewImage->hide();
     if (!choices->currentItem())
         return;
@@ -333,6 +344,15 @@ void Palette::apply(bool preview) {
                           e["remedy"].toString());
         feedback->setFocus();
         return;
+    }
+    if (preview && reply["data"].toObject().contains("purged")) {
+        auto entries = reply["data"].toObject()["purged"].toObject();
+        QStringList lines;
+        for (auto category : entries.keys())
+            for (auto name : entries[category].toArray())
+                lines.append(category + "  " + name.toString());
+        report->setPlainText(lines.empty() ? tr("No unused definitions.") : lines.join("\n"));
+        report->show();
     }
     if (preview)
         feedback->setText(tr("Validated at revision %1. Apply to commit.").arg(revision));

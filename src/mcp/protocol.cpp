@@ -3,6 +3,7 @@
 #include "inbox.h"
 #include "io/grant.h"
 #include "io/native.h"
+#include <QCryptographicHash>
 #include <QDeadlineTimer>
 #include <QFile>
 #include <QFileInfo>
@@ -71,9 +72,24 @@ class Protocol {
             result["tools"] = list;
         } else if (method == "resources/list") {
             Arr list;
-            for (auto uri : resources().keys())
-                list.append(
-                    Obj{{"name", uri.mid(9)}, {"uri", uri}, {"mimeType", "application/json"}});
+            auto catalogue = resources();
+            for (auto uri : catalogue.keys()) {
+                auto value = catalogue.value(uri).toObject();
+                auto title =
+                    value.value("title").toString(value.value("form").toString(uri.mid(9)));
+                auto description = value.value("instructions")
+                                       .toString(value.value("remedy").toString(
+                                           value.value("verify").toString(title)));
+                auto hash =
+                    QCryptographicHash::hash(compact(value), QCryptographicHash::Sha256).toHex();
+                list.append(Obj{{"name", uri.mid(9)},
+                                {"title", title},
+                                {"uri", uri},
+                                {"mimeType", "application/json"},
+                                {"description", description.left(160)},
+                                {"_meta", Obj{{"version", CAD_VERSION},
+                                              {"sha256", QString::fromLatin1(hash)}}}});
+            }
             result["resources"] = list;
         } else if (method == "resources/read") {
             auto uri = p["uri"].toString();
@@ -116,7 +132,7 @@ int serve(Dispatch call, bool mcp) {
     }
     return line.isEmpty() ? 0 : 2;
 }
-static int headless(Dispatch call, Session &session) {
+static int serveMcp(Dispatch call, Session &session) {
     Inbox inbox;
     Protocol protocol(call, true);
     std::thread reader([&] { inbox.read(); });
@@ -181,23 +197,42 @@ int launch(QStringList args, bool mcp) {
             std::cerr << "Approve the connection in CommonsCAD.\n";
             return 2;
         }
-        return serve(
+        return serveMcp(
             [&](QString tool, Obj input) {
+                if (session.cancellation->load())
+                    return error({"CANCELLED", "request"});
+                bool confirmed = false;
                 if (socket.state() == QLocalSocket::ConnectedState) {
                     auto line = compact({{"credential", QString::fromUtf8(credential)},
                                          {"tool", tool},
-                                         {"input", input}}) +
+                                         {"input", input},
+                                         {"progress", bool(session.progress)}}) +
                                 "\n";
                     if (socket.write(line) == line.size()) {
-                        auto result = QJsonDocument::fromJson(read(15000)).object();
-                        if (result.contains("ok"))
-                            return result;
+                        for (;;) {
+                            auto result = QJsonDocument::fromJson(read(15000)).object();
+                            if (result.contains("ok"))
+                                return result;
+                            if (result.contains("progress") && session.progress) {
+                                session.progress(result["progress"].toInt(),
+                                                 result["total"].toInt());
+                                continue;
+                            }
+                            if (!result["confirm"].isString() || confirmed)
+                                break;
+                            confirmed = !session.cancellation->load();
+                            auto ack =
+                                compact({{"confirm", result["confirm"]}, {"commit", confirmed}}) +
+                                "\n";
+                            if (socket.write(ack) != ack.size())
+                                break;
+                        }
                     }
                 }
                 socket.abort();
-                return error({"PERMISSION_DENIED", "connection"});
+                return error({confirmed ? "OUTCOME_UNKNOWN" : "PERMISSION_DENIED", "connection"});
             },
-            true);
+            session);
     }
     if (args == QStringList{"--version"})
         return output({{"ok", true}, {"version", CAD_VERSION}});
@@ -247,7 +282,7 @@ int launch(QStringList args, bool mcp) {
     }
     Dispatch call = [&](QString name, Obj input) { return service.call(session, name, input); };
     if (args == (mcp ? QStringList{"--stdio", "--headless"} : QStringList{"serve", "--stdio"}))
-        return mcp ? headless(call, session) : serve(call, false);
+        return mcp ? serveMcp(call, session) : serve(call, false);
     if (!mcp && !args.isEmpty()) {
         if (args[0] == "convert" && args.size() >= 3) {
             session.inspect = true;

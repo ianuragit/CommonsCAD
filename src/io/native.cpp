@@ -99,14 +99,20 @@ Obj DocumentService::load(Obj file) {
             [](Entity e) { throw Failure{"CONSTRAINT_CONFLICT", identifier(e.id)}; });
         for (auto &e : loaded)
             if (auto a = std::get_if<Annotation>(&e.shape)) {
-                require(
-                    a->reference < e.id && a->source < e.id &&
-                        std::all_of(
-                            a->boundary.begin(), a->boundary.end(),
-                            [&](int id) { return id < e.id; }) &&
-                        std::all_of(
-                            a->holes.begin(), a->holes.end(), [&](int id) { return id < e.id; }),
-                    "entity");
+                // A repaired annotation may refer to geometry created later. Never
+                // follow a chain of annotations or allow IDs outside the native range.
+                auto check = [&](int id) {
+                    require(id <= 1000000000, "entity");
+                    auto target = byId(loaded, id);
+                    require(!target || !std::holds_alternative<Annotation>(target->shape),
+                            "entity");
+                };
+                check(a->source);
+                check(a->reference);
+                for (auto id : a->boundary)
+                    check(id);
+                for (auto id : a->holes)
+                    check(id);
                 updateAnnotation(*a, [&](int id) { return byId(loaded, id); });
             }
         drawing = Document(std::move(loaded), std::move(layers), std::move(drafting));

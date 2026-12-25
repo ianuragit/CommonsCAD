@@ -49,13 +49,15 @@ with tempfile.TemporaryDirectory() as folder:
             layer.rgb = (50, 102, 170)
         label = "WELD " + ("A" * 246) + "\\PTEST B"
         model.add_mtext(label, dxfattribs={"layer":"Notes", "char_height":3.5}).set_location((8, 9), rotation=30)
+        model.add_ray((2, 3), (3, 4))
+        model.add_xline((6, 7), (-4, 3))
         doc.saveas(source)
         target = root / f"output-{version}.dxf"
         subprocess.check_output([cli, "convert", source, target, "--version", version])
         result = ezdxf.readfile(target)
         assert result.dxfversion == doc.dxfversion and result.units == 4
         audit = result.audit()
-        assert not audit.errors, audit.errors
+        assert not audit.errors and not audit.fixes, (audit.errors, audit.fixes)
         items = list(result.modelspace())
         assert [e.dxftype() for e in items] == [e.dxftype() for e in model]
         assert items[0].dxf.end.isclose((100, 0, 0))
@@ -88,10 +90,12 @@ with tempfile.TemporaryDirectory() as folder:
         subprocess.check_output([cli, "convert", target, native_result])
         import json
         reloaded = json.loads(native_result.read_bytes())
-        assert reloaded["geometry"][-1]["text"] == label.replace("\\P", "\n")
+        for item, origin, direction in [(items[10], (2, 3), (.6, .8)), (items[11], (6, 7), (-.8, .6))]:
+            assert item.dxf.start.isclose(origin) and item.dxf.unit_vector.isclose(direction)
+        assert reloaded["geometry"][9]["text"] == label.replace("\\P", "\n")
         assert reloaded["layers"]["Notes"]["pattern"] == "dashed"
         assert reloaded["layers"]["Notes"]["locked"] and not reloaded["layers"]["Notes"]["printable"]
-        print(version, "ten model entities,", len(audit.fixes), "audit fixes")
+        print(version, "twelve model entities,", len(audit.fixes), "audit fixes")
 
     source = root / "legacy.dxf"
     legacy = ezdxf.new("R12")
@@ -138,3 +142,39 @@ with tempfile.TemporaryDirectory() as folder:
             label = page.get_text().replace(" ", "").replace("\t", "")
             assert "±0.05" in label, label
             assert all(b[2] < page.rect.width - 25 for b in page.get_text("blocks"))
+
+    # The off-centre bore distinguishes a correct model-to-page reflection from a
+    # symmetric plate. A non-printable red diagonal must not cross the opening.
+    from xml.etree import ElementTree as xml
+    drawing = root / "section.cad2d"
+    plate = dict(format="CommonsCAD", schemaVersion=1, applicationVersion="0.0.1",
+                 documentId="81f55f45-498e-4ad4-a5a8-ffd373bbb174", units="mm",
+                 geometry=[
+                     dict(id="e1", type="rectangle", min=[0, 0], max=[100, 50]),
+                     dict(id="e2", type="circle", center=[50, 15], radius=10),
+                     dict(id="e3", type="hatch", entity="e1", holes=["e2"], pattern="solid"),
+                     dict(id="e4", type="text", text="Ø±", position=[5, 6], height=3),
+                     dict(id="e5", type="line", start=[0, 0], end=[100, 30], layer="Reference")],
+                 layers={"0": dict(visible=True, locked=False),
+                         "Reference": dict(visible=True, locked=False, frozen=False,
+                                           printable=False, color="#ff0000", pattern="continuous",
+                                           lineweight=.25, opacity=1)})
+    drawing.write_text(json.dumps(plate), encoding="utf-8")
+    svg, png = drawing.with_suffix(".svg"), drawing.with_suffix(".png")
+    subprocess.check_output([cli, "convert", drawing, svg])
+    subprocess.check_output([cli, "convert", drawing, png, "--dpi", "254"])
+    page = xml.parse(svg).getroot()
+    for key, mm in (("width", 120), ("height", 70)):
+        assert page.get(key).endswith("mm") and abs(float(page.get(key)[:-2]) - mm) < .04
+    assert "Ø±" in "".join(page.itertext())
+    assert not page.findall(".//{*}line")
+    assert any(p.get("fill-rule") == "evenodd" and p.get("d").count("M") == 2
+               for p in page.findall(".//{*}path"))
+    assert any(abs(float(g.get("stroke-width", 0))*25.4/720 - .25) < .0001
+               and any(abs(float(r.get("width"))*25.4/720 - 100) < .001 for r in g.findall("{*}rect"))
+               for g in page.findall(".//{*}g"))
+    pixels = fitz.Pixmap(str(png))
+    assert (pixels.width, pixels.height, pixels.xres, pixels.yres) == (1200, 700, 254, 254)
+    assert pixels.pixel(600, 450)[:3] == (255, 255, 255)
+    assert pixels.pixel(600, 250)[:3] == (0, 0, 0)
+    print("Section plate orientation, lineweight, bore and non-printing layer verified")

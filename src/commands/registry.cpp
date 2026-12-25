@@ -1,5 +1,6 @@
 #include "registry.h"
 #include "symbols.h"
+#include "workflows.h"
 namespace cad {
 Obj type(QString name) { return {{"type", name}}; }
 Obj object(Obj props, Arr required) {
@@ -92,6 +93,8 @@ static const QMap<QString, QString> remedies = {
     {"DOCUMENT_NOT_FOUND", "Get a current document handle from cad_session."},
     {"DEGENERATE_GEOMETRY", "Use distinct points and positive lengths above tolerance."},
     {"STALE_REVISION", "Query changes since baseRev and review before resubmitting."},
+    {"OUTCOME_UNKNOWN", "Connection lost during a write. After fresh approval query receipt with "
+                        "the previous session and requestId. Inspect changes before any retry."},
     {"CANCELLED", "No change committed. Inspect current revision before starting a new request."},
     {"RESYNC_REQUIRED", "Refresh summary and start a new query."},
     {"RESOURCE_LIMIT", "Reduce the input size or split the work."},
@@ -111,7 +114,8 @@ Obj error(Failure f) {
 }
 QString guide() {
     return "CommonsCAD API 1. Model space in mm, X right, Y up, angles CCW radians. Start with "
-           "cad_session. Request only needed schemas via cad_describe {command}. Use cad_query "
+           "cad_session. List IDs with cad_describe {}. Load needed schemas via cad_describe "
+           "{command}. Use cad_query "
            "summary before edits. Owner grants inspect or edit at launch. Use doc, current baseRev "
            "and a fresh requestId for each edit. Preview with mode preview, commit explicitly with "
            "mode commit. cad_batch is one undo step. Verify with changes or entities. For "
@@ -353,6 +357,22 @@ static Obj buildCommands() {
         "can unlock.",
         {{"name", text()}, {"visible", type("boolean")}, {"locked", type("boolean")}},
         {{"name", "Detail"}, {"visible", true}, {"locked", false}});
+    form("document.purge", "Purge unused definitions",
+         "Preview the names before applying. Keep locked, isolated, viewport and occupied layers, "
+         "nested blocks in use and presets matching an annotation. Requires delete access. Undo "
+         "restores all definitions.",
+         {{"category", choice({"layers", "blocks", "styles", "all"})}}, {{"category", "layers"}});
+    {
+        auto rule = result["document.purge"].toObject();
+        rule["fixture"] = "layer.set";
+        rule["permission"] = "delete";
+        rule["preconditions"] = "Delete access. Example assumes an empty Detail layer.";
+        rule["effect"] = "Remove unused definitions and return their names grouped by category.";
+        auto names = arrayOf(text(), 0, 128);
+        rule["outputSchema"] = object({{"layers", names}, {"styles", names}, {"blocks", names}},
+                                      {"layers", "styles", "blocks"});
+        result["document.purge"] = rule;
+    }
     auto layer = result["layer.set"].toObject();
     layer["effect"] = "set layer flags";
     layer["outputSchema"] = object({{"layer", text()}}, {"layer"});
@@ -661,6 +681,22 @@ static Obj buildCommands() {
          "instance only. Reset restores the default and ignores value.",
          {{"action", choice({"set", "reset"})}, {"tag", text()}, {"value", text()}},
          {{"action", "set"}, {"tag", "ID"}, {"value", "P2"}}, "draw.block");
+    edit("modify.reassociate", "Repair annotation reference",
+         "Query validate for orphan IDs, then entities for their links. On a dimension, center "
+         "mark or hatch, replace previous with a compatible replacement ID. Repair all broken "
+         "links in one batch. Preview first.",
+         {{"previous", text()}, {"replacement", target}},
+         {{"previous", "e1"}, {"replacement", "e3"}}, "draw.hatch");
+    {
+        auto rule = result["modify.reassociate"].toObject(), example = rule["example"].toObject(),
+             args = example["args"].toObject();
+        args["entity"] = "e2";
+        example["args"] = args;
+        rule["example"] = example;
+        rule["preconditions"] = "Unlocked annotation. Example uses hatch e2 on rectangle e1 and "
+                                "replacement rectangle e3.";
+        result["modify.reassociate"] = rule;
+    }
     edit("modify.hatch", "Edit hatch",
          "Select an associative hatch. Set the solid or section pattern, world origin, angle in "
          "radians and spacing in mm. Existing boundary links remain.",
@@ -871,9 +907,10 @@ static Obj buildCommands() {
         auto entry = result.value(key).toObject();
         auto errors = entry.value("errors").toArray();
         errors.append("CANCELLED");
+        errors.append("OUTCOME_UNKNOWN");
         errors.append("UNSUPPORTED_ENTITY");
         errors.append("RESOURCE_LIMIT");
-        if (key == "draw.hatch")
+        if (key == "draw.hatch" || key == "modify.reassociate")
             errors.append("INVALID_REGION");
         if (key == "modify.join")
             errors.append("DISCONNECTED");
@@ -962,13 +999,18 @@ static Obj buildTools() {
         "Inspect summary, projected entities, measurements, history or incremental changes. "
         "Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for "
         "named points. Validate reports orphans, optional topology for ids and DXF preflight for "
-        "version. Use selected on entity pages for the current desktop selection.",
+        "version. Use selected on entity pages for the current desktop selection. Use receipt with "
+        "previous session and requestId to confirm a commit after reconnect. Unknown does not "
+        "establish rollback.",
         object({{"api", api},
                 {"doc", text()},
-                {"query", choice({"summary", "entities", "measure", "changes", "history", "layers",
-                                  "ui_state", "selection", "intersections", "topology", "fillets",
-                                  "constraints", "region", "drafting", "blocks", "fragment",
-                                  "features", "entity", "validate"})},
+                {"query",
+                 choice({"summary",  "entities",    "measure",   "changes",       "history",
+                         "layers",   "ui_state",    "selection", "intersections", "topology",
+                         "fillets",  "constraints", "region",    "drafting",      "blocks",
+                         "fragment", "features",    "entity",    "validate",      "receipt"})},
+                {"session", text()},
+                {"requestId", text()},
                 {"baseRev", revision},
                 {"version", choice({"2000", "2013"})},
                 {"selected", type("boolean")},
@@ -1039,42 +1081,29 @@ Obj schema(QString name) {
     require(all.contains(name), "command", "UNKNOWN_COMMAND");
     return all[name].toObject();
 }
-Obj resources() {
+static Obj buildResources() {
     Obj r;
     auto library = symbols();
     for (auto key : library.keys())
         r["cadapp://symbols/" + key] = library.value(key);
     r["cadapp://guide/start"] = Obj{{"instructions", guide()}};
-    r["cadapp://guide/capabilities"] = Obj{{"api", 1},
-                                           {"version", CAD_VERSION},
-                                           {"commands", Arr::fromStringList(commands().keys())},
-                                           {"schema", "cadapp://schema/api"}};
+    r["cadapp://guide/capabilities"] =
+        Obj{{"api", 1},
+            {"version", CAD_VERSION},
+            {"commands", Arr::fromStringList(commands().keys())},
+            {"schema", "cadapp://schema/api"},
+            {"limits",
+             Obj{{"entities", 100000}, {"batchSteps", 256}, {"layerCount", 128}, {"undo", 128}}},
+            {"exclusions", Arr{"3D geometry", "simultaneous cyclic constraint networks", "DWG",
+                               "unrestricted file access"}},
+            {"workflows", "cadapp://workflow/"}};
     r["cadapp://schema/api"] = Obj{{"api", 1}, {"tools", tools()}, {"commands", commands()}};
     auto all = commands();
     for (auto k : all.keys())
         r["cadapp://command/" + k] = all[k];
     for (auto k : remedies.keys())
         r["cadapp://errors/" + k] = error({k, {}})["error"];
-    r["cadapp://workflow/profile"] =
-        Obj{{"steps", Arr{schema("draw.rectangle")["example"], schema("draw.circle")["example"]}},
-            {"verify", "Query measure. Rectangle area 5000 mm², perimeter 300 mm. Circle area 25π "
-                       "mm². No implicit subtraction."}};
-    r["cadapp://workflow/plate"] =
-        Obj{{"start", "In an empty document grant save-new and export-new PDF paths at launch. "
-                      "Read cad_session for doc and rev."},
-            {"draw", "Batch draw.rectangle [0,0] to [100,60] as outer. Add four draw.circle steps "
-                     "with radius 3 at [10,10], [90,10], [90,50], [10,50]. Use {ref: "
-                     "outer.entityId} as entity for annotate.dimension.horizontal and "
-                     "annotate.dimension.vertical with position [50,-10] and [-12,30]."},
-            {"verify", "Query region with the outer ID first then the four circle IDs. Expect 6000 "
-                       "minus 36 pi mm². Query measure on dimensions for 100 and 60 mm."},
-            {"finish", "Commit cad_files actions save then export with distinct request IDs. On a "
-                       "stale revision inspect changes and verify again."}};
-    r["cadapp://workflow/resize"] =
-        Obj{{"steps", "On an unlocked rectangle e1 call constraint.set with entity e1, kind width, "
-                      "action set and value 120. Preview then commit at current baseRev."},
-            {"verify", "Query constraints and measure. If fixed, request approval to remove the "
-                       "fixed driver first."}};
+    addWorkflows(r);
     r["cadapp://ui/map"] =
         Obj{{"automation.open", "Help > Automation & integration"},
             {"file.new", "New drawing tab (Ctrl+N)"},
@@ -1139,7 +1168,13 @@ Obj resources() {
     for (auto key : all.keys())
         if (all[key].toObject().contains("form"))
             map[key] = "Tools > " + all[key].toObject()["form"].toString();
+    map["guide.browse"] = "Help > Local command and workflow reference";
+    map["workflow.show"] = "Automation & integration > Example workflow";
     r["cadapp://ui/map"] = map;
     return r;
+}
+Obj resources() {
+    static const auto catalogue = buildResources();
+    return catalogue;
 }
 } // namespace cad

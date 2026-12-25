@@ -133,3 +133,9 @@ Tangent supports a line following a circle or circular arc and a circle or arc f
 Ctrl+N creates an independent drawing. Open, local file drops and startup paths open drawings in separate tabs. Switch with Ctrl+Tab and close the current drawing with Ctrl+W. Switching tabs disconnects the previous tab's automation session. Start a new connection from the active drawing when needed. Use Ctrl+C on a canvas selection, switch tabs and press Ctrl+Shift+V for original coordinates or Ctrl+V for a displacement.
 
 Ctrl+S saves to the tracked native path and checks for external changes. Save As changes that path. Save a Copy leaves the active file and dirty status unchanged. New from Template assigns a new drawing identity. Imported SVG and DXF drawings have no native path and prompt on close. Open Recent stores up to ten local paths in application settings.
+
+## Audit and repair
+
+A red warning marks an orphaned annotation. Inspect its entity, other, boundary or holes fields. Select the annotation and search Ctrl+K for **Repair annotation reference**. Enter the previous geometry ID and a compatible replacement. Validate and preview the change before applying. The annotation keeps its ID. When several links in one hatch need repair, group the replacements into one cad_batch so the final boundary can be checked as a whole.
+
+Use **Purge unused definitions** to review empty layers, unreferenced blocks and unused style presets. Choose a category or all, then Validate and preview. Review the names before applying. A single Undo restores the definitions. Locked and isolated layers, layer 0, layer names used in viewports and reachable nested blocks are protected. Styles are snapshots. A preset matching a current label is retained, while an overridden label may no longer match its original preset. Automation requires delete permission.

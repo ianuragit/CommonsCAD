@@ -105,8 +105,8 @@ Obj plot(const Document &model, const FileTarget &target, double scale, int dpi,
         return {{"format", "dxf"},
                 {"version", version},
                 {"units", "mm"},
-                {"representation",
-                 "Model geometry. Rectangles become closed polylines. Layer names only."}};
+                {"representation", "Model geometry. Rectangles become closed polylines. Layer "
+                                   "flags and supported line styles are included."}};
     }
     require(format == "pdf" || format == "svg" || format == "png", "format");
     require(scale >= .001 && scale <= 100 && dpi >= 36 && dpi <= 1200, "scale or dpi");

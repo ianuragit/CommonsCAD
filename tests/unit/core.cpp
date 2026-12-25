@@ -318,7 +318,7 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
                                {"commands", Arr{schema("block.define").value("example"),
                                                 schema("draw.block").value("example")}}})["ok"]
                         .toBool());
-        } else if (name == "modify.hatch") {
+        } else if (name == "modify.hatch" || name == "modify.reassociate") {
             auto outer = schema("draw.rectangle").value("example").toObject();
             outer["as"] = "boundary";
             auto hatch = schema("draw.hatch").value("example").toObject(),
@@ -332,7 +332,8 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
                                {"requestId", "setup"},
                                {"mode", "commit"},
                                {"baseRev", 0},
-                               {"commands", Arr{outer, hatch}}})["ok"]
+                               {"commands", Arr{outer, hatch,
+                                                schema("draw.rectangle").value("example")}}})["ok"]
                         .toBool());
         } else if (rule["example"].toObject()["args"].toObject().contains("other")) {
             double x = name == "modify.trim" ? 20 : name == "modify.extend" ? 60 : 0;
@@ -352,7 +353,7 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
                         .toBool());
         auto initial = service.native();
         auto example = rule["example"].toObject();
-        if (name == "modify.delete" || name == "layer.remove" || name == "block.remove") {
+        if (rule["permission"] == "delete") {
             CHECK(call(example, 1).value("error").toObject()["code"] == "PERMISSION_DENIED");
             session.destructive = true;
         }
@@ -687,16 +688,21 @@ TEST_CASE(
     auto insert = [](double x) {
         return Obj{{"command", "draw.block"},
                    {"args", Obj{{"name", "Pair"},
+                                {"layer", "Components"},
                                 {"position", Arr{x, 20}},
                                 {"scale", 2},
                                 {"angle", fullTurn / 4}}}};
     };
     Obj member{
         {"type", "block"}, {"name", "Pin"}, {"position", Arr{4, 0}}, {"angle", 0}, {"scale", 1.5}};
-    REQUIRE(run({pin(2), define("Pair", member), insert(5), insert(15)})["ok"].toBool());
+    REQUIRE(run({Obj{{"command", "layer.set"},
+                     {"args", Obj{{"name", "Components"}, {"visible", true}, {"locked", false}}}},
+                 pin(2), define("Pair", member), insert(5), insert(15)})["ok"]
+                .toBool());
     auto verify = [&](double radius) {
         int i = 0;
         for (auto &e : d.model().entities()) {
+            CHECK(e.layer == "Components");
             auto ref = std::get<Block>(e.shape);
             auto circle = std::get<Circle>(ref.resolved->parts.front());
             CHECK((circle.center - Point{5. + 10 * i++, 28}).norm() < 1e-9);
@@ -721,12 +727,13 @@ TEST_CASE(
                 .toBool());
     verify(6);
     Obj lock{{"command", "layer.set"},
-             {"args", Obj{{"name", "0"}, {"locked", true}, {"visible", true}}}};
+             {"args", Obj{{"name", "Components"}, {"locked", true}, {"visible", true}}}};
     CHECK(run({lock, pin(7)})["error"].toObject()["code"] == "LOCKED_LAYER");
     verify(6);
     REQUIRE(
         run({Obj{{"command", "modify.explode"}, {"args", Obj{{"entity", "e1"}}}}})["ok"].toBool());
     CHECK(std::holds_alternative<Circle>(d.model().entities().front().shape));
+    CHECK(d.model().entities().front().layer == "Components");
 }
 TEST_CASE("copy and paste remap source IDs without interpreting annotation text") {
     DocumentService d;
@@ -1617,4 +1624,37 @@ TEST_CASE("cooperative cancellation discards staged commands and permits a fresh
     CHECK(done["rev"] == 1);
     CHECK(d.model().entities().size() == 32);
     CHECK(d.call(s, "cad_batch", batch) == done);
+}
+
+TEST_CASE(
+    "precommit cancellation and inspection-only reconnect never transfer editing privileges") {
+    DocumentService d;
+    Session client{true, true}, reader{true, false}, stranger{};
+    auto line = schema("draw.line")["example"].toObject();
+    Obj batch{{"api", 1},
+              {"doc", "d1"},
+              {"baseRev", 0},
+              {"mode", "commit"},
+              {"requestId", "change1"},
+              {"commands", Arr{line, line}}};
+    auto id = d.call(client, "cad_session", {})["data"].toObject().value("session");
+    REQUIRE(id.isString());
+    Obj query{
+        {"api", 1}, {"doc", "d1"}, {"query", "receipt"}, {"session", id}, {"requestId", "change1"}};
+    auto lookup = [&] { return d.call(reader, "cad_query", query)["data"].toObject(); };
+    client.confirmCommit = [] { return false; };
+    CHECK(d.call(client, "cad_batch", batch)["error"].toObject()["code"] == "CANCELLED");
+    CHECK(d.model().revision() == 0);
+    CHECK(d.model().entities().empty());
+    CHECK(lookup()["status"] == "unknown");
+    client.confirmCommit = [] { return true; };
+    REQUIRE(d.call(client, "cad_batch", batch)["ok"].toBool());
+    client.revoke();
+    CHECK(d.call(stranger, "cad_query", query)["error"].toObject()["code"] == "PERMISSION_DENIED");
+    CHECK(d.call(client, "cad_query", query)["error"].toObject()["code"] == "PERMISSION_DENIED");
+    CHECK(lookup() ==
+          Obj{{"status", "committed"}, {"revision", 1}, {"tool", "cad_batch"}, {"undoId", "u1"}});
+    CHECK(d.call(reader, "cad_batch", batch)["error"].toObject()["code"] == "PERMISSION_DENIED");
+    query["session"] = uuid();
+    CHECK(lookup()["status"] == "unknown");
 }

@@ -93,8 +93,17 @@ class Document {
             for (auto &[key, _] : layers_)
                 drafting_.order.push_back(key);
         }
-        for (auto &e : entities_)
+        for (auto &e : entities_) {
             next_ = std::max(next_, e.id + 1);
+            // Deleted forward references must stay orphaned after reopening.
+            if (auto a = std::get_if<Annotation>(&e.shape)) {
+                next_ = std::max({next_, a->source + 1, a->reference + 1});
+                for (int id : a->holes)
+                    next_ = std::max(next_, id + 1);
+                for (int id : a->boundary)
+                    next_ = std::max(next_, id + 1);
+            }
+        }
     }
     std::vector<size_t> within(Box region) const {
         if (!index_) {

@@ -3,6 +3,7 @@
 #include "io/grant.h"
 #include <QDateTime>
 #include <QFileInfo>
+#include <QSignalBlocker>
 namespace cad {
 Bridge::Bridge(DocumentService &service, QObject *parent) : QObject(parent), service(service) {
     server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -100,8 +101,49 @@ void Bridge::receive() {
         bool busy = prepare && prepare();
         bool write = tool == "cad_execute" || tool == "cad_batch" || tool == "cad_history" ||
                      tool == "cad_files";
+        QSignalBlocker guard(peer);
+        session.cancellation = std::make_shared<std::atomic_bool>(false);
+        session.progress = [&](int n, int total) {
+            if (request.value("progress").toBool()) {
+                peer->write(compact({{"progress", n}, {"total", total}}) + "\n");
+                peer->flush();
+            }
+        };
+        // A fresh challenge prevents queued bytes or an earlier ACK from
+        // authorizing publication. No nested GUI event loop while staged.
+        bool lost = false;
+        session.confirmCommit = [&] {
+            auto nonce = uuid();
+
+            if (peer->state() == QLocalSocket::ConnectedState &&
+                peer->write(compact({{"confirm", nonce}}) + "\n") > 0) {
+                peer->flush();
+                QDeadlineTimer limit(750);
+                while (!peer->canReadLine() && !limit.hasExpired() && peer->bytesAvailable() < 512)
+                    if (!peer->waitForReadyRead(int(limit.remainingTime())))
+                        break;
+                if (peer->canReadLine()) {
+                    auto ack = QJsonDocument::fromJson(peer->readLine(512)).object();
+                    if (ack["confirm"] == nonce && ack["commit"].isBool()) {
+                        if (ack["commit"].toBool())
+                            return true;
+                        session.cancellation->store(true);
+                        return false;
+                    }
+                }
+            }
+            lost = true;
+            session.cancellation->store(true);
+            return false;
+        };
         auto reply = busy && write ? error({"UI_BUSY", "dialog"})
                                    : service.call(session, tool, request["input"].toObject());
+        session.confirmCommit = {};
+        session.progress = {};
+        session.exportPath.confirmCommit = {};
+        guard.unblock();
+        if (lost || peer->state() != QLocalSocket::ConnectedState)
+            return stop();
         if (busy && write) {
             reply["doc"] = service.doc();
             reply["rev"] = rev;

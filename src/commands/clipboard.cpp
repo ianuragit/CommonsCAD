@@ -89,6 +89,9 @@ void pasteFragment(const Document &model, Patch &patch, const Obj &args, Arr &cr
     }
     validateBlocks(defs);
     std::map<int, int> ids;
+    int assigned = model.nextId() + int(patch.added.size());
+    for (auto &e : source.model().entities())
+        ids[e.id] = assigned++;
     for (auto e : source.model().entities()) {
         if (!layers.contains(e.layer)) {
             auto style = source.model().layers().at(e.layer);
@@ -107,7 +110,6 @@ void pasteFragment(const Document &model, Patch &patch, const Obj &args, Arr &cr
         }
         e.layer = layers.at(e.layer);
         auto next = model.nextId() + int(patch.added.size());
-        ids[e.id] = next;
         e.id = next;
         if (auto b = std::get_if<Block>(&e.shape))
             b->name = remap.at(b->name);

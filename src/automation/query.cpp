@@ -18,7 +18,12 @@ Obj DocumentService::query(Obj q) const {
     require(!q.contains("baseRev") || q["baseRev"] == rev, "baseRev", "STALE_REVISION");
     Obj result;
     int budget = q["bytes"].toInt(8192);
-    if (name == "features" || name == "entity") {
+    if (name == "receipt") {
+        auto previous = q["session"].toString(), request = q["requestId"].toString();
+        require(!QUuid(previous).isNull() && !request.isEmpty(), "session");
+        result =
+            outcomes.value(previous + "/" + handle + "/" + request, Obj{{"status", "unknown"}});
+    } else if (name == "features" || name == "entity") {
         auto ids = q["ids"].toArray();
         require(ids.size() == 1, "ids");
         auto entity = byId(drawing.entities(), entityNumber(ids[0]));

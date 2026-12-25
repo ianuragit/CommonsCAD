@@ -13,6 +13,12 @@ struct Session {
     QDeadlineTimer expiry{QDeadlineTimer::Forever};
     std::shared_ptr<std::atomic_bool> cancellation;
     std::function<void(int, int)> progress;
+    std::function<bool()> confirmCommit;
+    void beforeCommit() const {
+        checkpoint();
+        require(!confirmCommit || confirmCommit(), "request", "CANCELLED");
+        checkpoint();
+    }
     void checkpoint() const {
         require(!expiry.hasExpired(), "connection", "PERMISSION_DENIED");
         require(!cancellation || !cancellation->load(), "request", "CANCELLED");
@@ -36,6 +42,9 @@ struct Session {
 class DocumentService {
     Document drawing;
     Obj uiState;
+    // Keep only minimal outcomes, never file paths, geometry or previous permissions.
+    QMap<QString, Obj> outcomes;
+    QQueue<QString> outcomeKeys;
     QString handle = "d1", persistent = uuid();
     Obj query(Obj input) const;
     Obj mutate(Session &session, QString tool, Obj input);

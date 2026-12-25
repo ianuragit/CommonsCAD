@@ -1,6 +1,7 @@
 #include "automation/bridge.h"
 #include "automation/endpoint.h"
 #include "document/association.h"
+#include "io/recovery.h"
 #include "render/canvas.h"
 #include "render/paint.h"
 #include "ui/window.h"
@@ -363,6 +364,96 @@ class Ui : public QObject {
             c.snap = true;
         }
     }
+    void layerSnaps() {
+        using namespace cad;
+        for (int state = 0; state < 4; ++state) {
+            DocumentService d;
+            Session s{true, true};
+            Canvas c(d);
+            c.resize(640, 480);
+            c.changed = [] {};
+            auto execute = [&](Obj step) {
+                step["api"] = 1;
+                step["doc"] = "d1";
+                step["mode"] = "commit";
+                step["requestId"] = uuid();
+                step["baseRev"] = d.model().revision();
+                return d.call(s, "cad_execute", step)["ok"].toBool();
+            };
+            c.submit = execute;
+            auto apply = [&](QString command, Obj args) {
+                return execute({{"command", command}, {"args", args}});
+            };
+            QVERIFY(
+                apply("layer.set", {{"name", "Ref"}, {"visible", state != 1}, {"locked", false}}));
+            QVERIFY(
+                apply("draw.line", {{"layer", "Ref"}, {"start", Arr{0, 0}}, {"end", Arr{40, 0}}}));
+            auto style = schema("layer.style")["example"].toObject()["args"].toObject();
+            style["name"] = "Ref";
+            style["frozen"] = state == 2;
+            style["printable"] = false;
+            QVERIFY(apply("layer.style", style));
+            if (state == 3) {
+                QVERIFY(apply("layer.set", {{"name", "Ref"}, {"visible", true}, {"locked", true}}));
+                QVERIFY(!apply("modify.length", {{"entity", "e1"}, {"length", 100}}));
+            }
+            c.recall({20, 0, 8});
+            c.begin("draw.point");
+            c.overrideMode = "Midpoint";
+            QTest::mouseClick(&c, Qt::LeftButton, {}, QPoint(322, 243));
+            QCOMPARE(d.model().entities().size(), size_t(2));
+            auto p = std::get<Node>(d.model().entities().back().shape).position;
+            bool visible = state == 0 || state == 3;
+            QCOMPARE(p.x, visible ? 20. : 20.25);
+            QCOMPARE(p.y, visible ? 0. : -.375);
+        }
+    }
+    void crashRecovery() {
+        using namespace cad;
+        const char *variable = "COMMONSCAD_TEST_SNAPSHOT";
+        auto path = qEnvironmentVariable(variable);
+        if (!path.isEmpty()) {
+            DocumentService d;
+            Session owner{true, true};
+            auto line = schema("draw.line")["example"].toObject();
+            line["api"] = 1;
+            line["doc"] = "d1";
+            line["mode"] = "commit";
+            line["baseRev"] = 0;
+            line["requestId"] = "sample";
+            QVERIFY(d.call(owner, "cad_execute", line)["ok"].toBool());
+            Recovery snapshots(path);
+            QVERIFY(snapshots.checkpoint(d));
+            QFile ready(QDir(path).filePath("ready"));
+            QVERIFY(ready.open(QIODevice::WriteOnly));
+            ready.close();
+            QTest::qWait(30000);
+            return;
+        }
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QProcess child;
+        auto env = QProcessEnvironment::systemEnvironment();
+        env.insert(variable, dir.path());
+        child.setProcessEnvironment(env);
+        child.start(QCoreApplication::applicationFilePath(),
+                    {"-platform", "offscreen", "crashRecovery"});
+        QVERIFY(child.waitForStarted());
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(dir.filePath("ready")), 10000);
+        Recovery snapshots(dir.path());
+        QVERIFY(snapshots.available().empty());
+        child.kill();
+        QVERIFY(child.waitForFinished());
+        auto files = snapshots.available();
+        QCOMPARE(files.size(), 1);
+        DocumentService restored;
+        QVERIFY(snapshots.restore(restored, files.front())["ok"].toBool());
+        QVERIFY(restored.model().dirty());
+        QCOMPARE(restored.model().entities().size(), size_t(1));
+        QCOMPARE(std::get<Line>(restored.model().entities().front().shape).length(), 50.);
+        snapshots.clear();
+        QVERIFY(snapshots.available().empty());
+    }
     void precisionPicks() {
         cad::Window w;
         w.show();
@@ -578,6 +669,34 @@ class Ui : public QObject {
         });
         w.findChild<QAction *>("library.open")->trigger();
     }
+    void interruptedCommit() {
+        using namespace cad;
+        DocumentService service;
+        Bridge server(service, nullptr);
+        server.status = [](QString) {};
+        server.edited = [] { QFAIL("Disconnected transaction must not reach commit"); };
+        server.listen();
+        QLocalSocket client;
+        client.connectToServer(localEndpoint(server.endpoint()));
+        QTRY_VERIFY(server.pending());
+        server.approve(true);
+        QTRY_VERIFY(client.canReadLine());
+        auto credential = QString::fromUtf8(client.readLine().trimmed());
+        Obj input{{"api", 1},
+                  {"doc", "d1"},
+                  {"baseRev", 0},
+                  {"mode", "commit"},
+                  {"requestId", "stage"},
+                  {"commands", Arr{schema("draw.line")["example"]}}};
+        // A queued acknowledgement is not proof that the client is still present.
+        client.write(
+            compact({{"credential", credential}, {"tool", "cad_batch"}, {"input", input}}) + "\n" +
+            compact({{"confirm", "old"}, {"commit", true}}) + "\n");
+        client.flush();
+        QTRY_VERIFY(server.connection().isEmpty());
+        QVERIFY(service.model().entities().empty());
+        QCOMPARE(service.model().revision(), 0);
+    }
     void exportPermission() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
@@ -596,22 +715,30 @@ class Ui : public QObject {
         server.status = [](QString) {};
         server.edited = []() {};
         server.listen();
-        QLocalSocket client;
-        client.connectToServer(cad::localEndpoint(server.endpoint()));
+        QProcess client;
+        client.start(QCoreApplication::applicationDirPath() + "/cadapp-mcp",
+                     {"--stdio", "--attach", server.endpoint()});
+        QVERIFY(client.waitForStarted());
         QTRY_VERIFY(server.pending());
         const auto output = dir.filePath("owner.pdf");
         QVERIFY(!server.allowExport({}, output));
         server.approve(false);
+        client.write(
+            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})"
+            "\n");
         QTRY_VERIFY(client.canReadLine());
-        auto credential = QString::fromUtf8(client.readLine().trimmed());
+        QVERIFY(client.readLine().contains("serverInfo"));
+        client.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
+                     "\n");
         auto request = [&](QString mode, QString id) {
             cad::Obj input{{"api", 1},     {"doc", "d1"},     {"baseRev", 1},
                            {"mode", mode}, {"requestId", id}, {"action", "export"}};
             client.write(
-                cad::compact(
-                    {{"tool", "cad_files"}, {"credential", credential}, {"input", input}}) +
+                cad::compact({{"jsonrpc", "2.0"},
+                              {"id", id},
+                              {"method", "tools/call"},
+                              {"params", cad::Obj{{"name", "cad_files"}, {"arguments", input}}}}) +
                 "\n");
-            client.flush();
         };
         server.prepare = [] { return true; };
         request("commit", "busy");
@@ -627,17 +754,164 @@ class Ui : public QObject {
         QVERIFY(!server.allowExport(active, dir.filePath("other.pdf")));
         request("preview", "preview");
         QTRY_VERIFY(client.canReadLine());
-        QVERIFY(QJsonDocument::fromJson(client.readLine()).object()["ok"].toBool());
+        QVERIFY(QJsonDocument::fromJson(client.readLine())
+                    .object()["result"]
+                    .toObject()["structuredContent"]
+                    .toObject()["ok"]
+                    .toBool());
         QVERIFY(!QFileInfo::exists(output));
         request("commit", "export");
         QTRY_VERIFY(client.canReadLine());
-        QVERIFY(QJsonDocument::fromJson(client.readLine()).object()["ok"].toBool());
+        QVERIFY(QJsonDocument::fromJson(client.readLine())
+                    .object()["result"]
+                    .toObject()["structuredContent"]
+                    .toObject()["ok"]
+                    .toBool());
         QVERIFY(QFileInfo::exists(output));
         request("commit", "again");
         QTRY_VERIFY(client.canReadLine());
         QVERIFY(client.readLine().contains("PERMISSION_DENIED"));
         server.stop();
+        client.closeWriteChannel();
+        QVERIFY(client.waitForFinished());
         QVERIFY(!server.allowExport(active, dir.filePath("other.pdf")));
+    }
+    void transportParity() {
+        using namespace cad;
+        Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto t : {"L", "0,0", "30,40"}) {
+            input->setText(t);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        auto line = schema("draw.line")["example"].toObject();
+        auto dimension = schema("annotate.dimension.aligned")["example"].toObject();
+        auto change = schema("modify.length")["example"].toObject();
+        change["args"] = Obj{{"entity", "e1"}, {"length", 100}};
+        auto invalid = change;
+        invalid["args"] = Obj{{"entity", "e1"}, {"length", 0}};
+        auto palette = [&](Obj step, bool valid) {
+            w.findChild<QListWidget *>("entities.list")->setCurrentRow(0);
+            bool applied = false;
+            QString error;
+            QTimer::singleShot(0, &w, [&] {
+                auto dialog = w.findChild<QDialog *>("palette");
+                if (!dialog)
+                    return;
+                QTimer::singleShot(3000, dialog, &QDialog::reject);
+                auto args = step["args"].toObject();
+                for (auto key : args.keys()) {
+                    auto edit = dialog->findChild<QLineEdit *>("palette." + key);
+                    QVERIFY(edit);
+                    auto v = args[key];
+                    edit->setText(
+                        v.isArray() ? QString::fromUtf8(
+                                          QJsonDocument(v.toArray()).toJson(QJsonDocument::Compact))
+                                    : v.toVariant().toString());
+                }
+                dialog->findChild<QPushButton *>("palette.apply")->click();
+                applied = !dialog->isVisible();
+                error = dialog->findChild<QLabel *>("palette.result")->text();
+                if (!applied)
+                    dialog->reject();
+            });
+            auto action = w.findChild<QAction *>(step["command"].toString());
+            QVERIFY(action);
+            action->trigger();
+            QCOMPARE(applied, valid);
+            if (!valid)
+                QVERIFY(error.startsWith("DEGENERATE_GEOMETRY"));
+        };
+        auto snapshot = [&]() {
+            auto path = dir.filePath(uuid() + ".cad2d");
+            QFile file(path);
+            if (!w.saveFile(path, true) || !file.open(QIODevice::ReadOnly))
+                return Arr{};
+            return QJsonDocument::fromJson(file.readAll()).object()["geometry"].toArray();
+        };
+        palette(dimension, true);
+        auto initial = snapshot();
+        QCOMPARE(initial.size(), 2);
+        palette(invalid, false);
+        QCOMPARE(snapshot(), initial);
+        palette(change, true);
+        auto edited = snapshot();
+        QCOMPARE(edited.first().toObject()["end"].toArray(), (Arr{60, 80}));
+        w.findChild<QAction *>("history.undo")->trigger();
+        QCOMPARE(snapshot(), initial);
+
+        for (bool bridge : {false, true}) {
+            QProcess process;
+            QStringList args =
+                bridge ? QStringList{"--stdio", "--headless"} : QStringList{"serve", "--stdio"};
+            args << "--workspace" << "memory" << "--allow" << "inspect,edit";
+            process.start(QCoreApplication::applicationDirPath() +
+                              (bridge ? "/cadapp-mcp" : "/cadapp-cli"),
+                          args);
+            QVERIFY(process.waitForStarted());
+            int seq = 0;
+            auto call = [&](QString method, Obj params) {
+                bool tool = bridge && method.startsWith("cad_");
+                if (tool) {
+                    params = {{"name", method}, {"arguments", params}};
+                    method = "tools/call";
+                }
+                process.write(compact({{"jsonrpc", "2.0"},
+                                       {"method", method},
+                                       {"params", params},
+                                       {"id", ++seq}}) +
+                              "\n");
+                while (!process.canReadLine())
+                    if (!process.waitForReadyRead(5000))
+                        return Obj{};
+                auto result =
+                    QJsonDocument::fromJson(process.readLine()).object()["result"].toObject();
+                return tool ? result["structuredContent"].toObject() : result;
+            };
+            if (bridge) {
+                auto init =
+                    call("initialize", {{"protocolVersion", "2025-06-18"},
+                                        {"capabilities", Obj{}},
+                                        {"clientInfo", Obj{{"name", "parity"}, {"version", "1"}}}});
+                QVERIFY(init.contains("serverInfo"));
+                process.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
+                              "\n");
+            }
+            auto run = [&](Obj step, int rev) {
+                step["api"] = 1;
+                step["doc"] = "d1";
+                step["baseRev"] = rev;
+                step["requestId"] = uuid();
+                step["mode"] = "commit";
+                return call(step.contains("action") ? "cad_history" : "cad_execute", step);
+            };
+            auto verify = [&](Arr expected, double length) {
+                Obj query{{"api", 1}, {"doc", "d1"}, {"query", "entities"}};
+                auto reply = call("cad_query", query);
+                QCOMPARE(reply["data"].toObject()["items"].toArray(), expected);
+                query["query"] = "measure";
+                query["ids"] = Arr{"e2"};
+                auto m = call("cad_query", query)["data"].toObject()["items"].toArray();
+                QCOMPARE(m.size(), 1);
+                QCOMPARE(m.first().toObject()["valueMm"].toDouble(), length);
+            };
+            QVERIFY(run(line, 0)["ok"].toBool());
+            QVERIFY(run(dimension, 1)["ok"].toBool());
+            QCOMPARE(run(invalid, 2)["error"].toObject()["code"].toString(),
+                     QString("DEGENERATE_GEOMETRY"));
+            verify(initial, 50);
+            QVERIFY(run(change, 2)["ok"].toBool());
+            verify(edited, 100);
+            QVERIFY(run({{"action", "undo"}, {"undoId", "u3"}}, 3)["ok"].toBool());
+            verify(initial, 50);
+            process.closeWriteChannel();
+            QVERIFY(process.waitForFinished());
+            QCOMPARE(process.exitCode(), 0);
+        }
     }
     void attachment() {
         cad::Window w;
@@ -667,6 +941,38 @@ class Ui : public QObject {
         QVERIFY(mcp.readLine().contains("serverInfo"));
         mcp.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
                   "\n");
+        mcp.write(R"({"jsonrpc":"2.0","id":4,"method":"tools/list"})"
+                  "\n");
+        QTRY_VERIFY(mcp.canReadLine());
+        auto list = QJsonDocument::fromJson(mcp.readLine())
+                        .object()["result"]
+                        .toObject()["tools"]
+                        .toArray();
+        QSet<QString> names;
+        for (auto v : list)
+            names.insert(v.toObject()["name"].toString());
+        QVERIFY(names.contains("cad_execute") && names.contains("cad_session") &&
+                names.contains("cad_guide"));
+        int seq = 5;
+        for (QString name : {"cad_session", "cad_guide"}) {
+            mcp.write(cad::compact({{"jsonrpc", "2.0"},
+                                    {"id", seq},
+                                    {"method", "tools/call"},
+                                    {"params", cad::Obj{{"name", name}}}}) +
+                      "\n");
+            QTRY_VERIFY(mcp.canReadLine());
+            auto envelope = QJsonDocument::fromJson(mcp.readLine()).object();
+            QCOMPARE(envelope["id"].toInt(), seq++);
+            auto reply = envelope["result"].toObject()["structuredContent"].toObject();
+            QCOMPARE(reply["doc"].toString(), QString("d1"));
+            QCOMPARE(reply["rev"].toInt(-1), 0);
+            auto data = reply["data"].toObject();
+            if (name == "cad_session") {
+                QVERIFY(data["edit"].toBool() && data["inspect"].toBool());
+                QVERIFY(!data["delete"].toBool(true) && !data["exportNew"].toBool(true));
+            } else
+                QCOMPARE(data["instructions"].toString(), cad::guide());
+        }
         QByteArray request =
             R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cad_execute","arguments":{"api":1,"doc":"d1","baseRev":0,"requestId":"r","mode":"commit","command":"draw.line","args":{"start":[0,0],"end":[30,40]}}}})"
             "\n";
@@ -690,6 +996,39 @@ class Ui : public QObject {
         QVERIFY(mcp.readLine().contains("PERMISSION_DENIED"));
         mcp.closeWriteChannel();
         QVERIFY(mcp.waitForFinished());
+    }
+    void browseReference() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        bool inspected = false;
+        QTimer::singleShot(0, &w, [&] {
+            auto dialog = w.findChild<QDialog *>("reference");
+            if (!dialog)
+                return;
+            QTimer::singleShot(3000, dialog, &QDialog::reject);
+            auto picker = dialog->findChild<QComboBox *>("reference.uri");
+            auto text = dialog->findChild<QPlainTextEdit *>("reference.content");
+            auto copy = dialog->findChild<QPushButton *>("reference.copy");
+            QVERIFY(picker && text && copy);
+            auto library = cad::resources();
+            QCOMPARE(picker->count(), library.size());
+            for (auto uri : {"cadapp://workflow/plate", "cadapp://command/modify.reassociate",
+                             "cadapp://errors/LOCKED_LAYER"}) {
+                picker->setCurrentText(uri);
+                QVERIFY(copy->isEnabled());
+                copy->click();
+                QCOMPARE(
+                    QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object(),
+                    library.value(uri).toObject());
+            }
+            picker->setCurrentText("missing");
+            QVERIFY(!copy->isEnabled());
+            inspected = true;
+            dialog->reject();
+        });
+        w.findChild<QAction *>("guide.browse")->trigger();
+        QVERIFY(inspected);
     }
     void discovery() {
         cad::Window w;

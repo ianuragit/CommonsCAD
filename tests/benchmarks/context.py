@@ -127,6 +127,7 @@ def run(executable, path):
         batch = json.loads(plate.read_bytes())
         batch.update(target)
         assert call("cad_batch", **batch)["rev"] == 1
+        assert call("cad_query", **target, query="validate")["data"]["orphaned"] == 0
         ids = ["e1","e2","e3","e4","e5"]
         region = call("cad_query", **target, query="region", ids=ids)["data"]
         assert region["holes"] == ids[1:] and abs(region["areaMm2"] - 5886.90266447) < 1e-7

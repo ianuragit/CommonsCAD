@@ -25,6 +25,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | constraint.bind | Tools > Expression driver | cad_execute | cad_execute | edit | draw.line |
 | constraint.link | Tools > Link geometry | cad_execute | cad_execute | edit | corner |
 | constraint.set | Tools > Driving constraint | cad_execute | cad_execute | edit | draw.line |
+| document.purge | Tools > Purge unused definitions | cad_execute | cad_execute | delete | layer.set |
 | draw.arc | A | cad_execute | cad_execute | edit | blank |
 | draw.bezier | Tools > Bézier curve | cad_execute | cad_execute | edit | blank |
 | draw.block | Tools > Insert block | cad_execute | cad_execute | edit | block.define |
@@ -88,6 +89,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.polarArray | Tools > Polar array | cad_execute | cad_execute | edit | draw.line |
 | modify.polyCorner | Tools > Polyline fillet or chamfer | cad_execute | cad_execute | edit | draw.polyline |
 | modify.radius | Tools > Set radius | cad_execute | cad_execute | edit | draw.circle |
+| modify.reassociate | Tools > Repair annotation reference | cad_execute | cad_execute | edit | draw.hatch |
 | modify.removeVertex | Tools > Remove polyline vertex | cad_execute | cad_execute | edit | draw.polyline |
 | modify.reverse | Tools > Reverse | cad_execute | cad_execute | edit | draw.line |
 | modify.rotate | Tools > Rotate | cad_execute | cad_execute | edit | draw.line |

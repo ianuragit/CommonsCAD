@@ -150,7 +150,8 @@ QFileDevice *FreshOutput::open() {
 bool FreshOutput::commit() {
     auto &p = *pending;
     if (p.published || !p.file.isOpen() || p.file.error() != QFileDevice::NoError ||
-        !p.file.flush() || !validGrant(p.target))
+        !p.file.flush() || !validGrant(p.target) ||
+        (p.target.confirmCommit && (!p.target.confirmCommit() || !validGrant(p.target))))
         return false;
 #ifdef Q_OS_WIN
     // QTemporaryFile::rename never falls back to copy and delete.

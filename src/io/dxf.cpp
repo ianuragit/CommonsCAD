@@ -104,9 +104,10 @@ struct Reader {
     }
     Obj entity(double factor, Obj &layers) {
         auto type = value;
-        require(type == "LINE" || type == "POINT" || type == "CIRCLE" || type == "ARC" ||
-                    type == "LWPOLYLINE" || type == "ELLIPSE" || type == "POLYLINE" ||
-                    type == "SPLINE" || type == "TEXT" || type == "MTEXT" || type == "INSERT",
+        require(type == "RAY" || type == "XLINE" || type == "LINE" || type == "POINT" ||
+                    type == "CIRCLE" || type == "ARC" || type == "LWPOLYLINE" ||
+                    type == "ELLIPSE" || type == "POLYLINE" || type == "SPLINE" || type == "TEXT" ||
+                    type == "MTEXT" || type == "INSERT",
                 QString::fromLatin1(type.first(std::min<qsizetype>(type.size(), 32))),
                 "UNSUPPORTED_ENTITY");
         next();
@@ -275,6 +276,13 @@ struct Reader {
             item["vertices"] = vertices;
             item["bulges"] = bulges;
             item["closed"] = closed;
+        } else if (type == "XLINE" || type == "RAY") {
+            auto origin = xyAt(10);
+            Point axis{get(11), get(21)};
+            require(std::isfinite(axis.norm()) && axis.norm() > 1e-12, "DXF direction");
+            item["type"] = type == "RAY" ? "ray" : "xline";
+            item["start"] = xy(origin);
+            item["end"] = xy(origin + axis * (1 / axis.norm()));
         } else if (type == "LINE") {
             item["type"] = "line";
             item["start"] = xy(xyAt(10));
@@ -416,7 +424,23 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
     blank["geometry"] = geometry;
     return blank;
 }
-QByteArray writeDxf(const Document &document, int version) {
+QByteArray writeDxf(const Document &document, int version, Obj *losses) {
+    // Preflight and export evaluate the same predicates. In preflight retain
+    // counts and a bounded sample, then reject the entire stream on any loss.
+    QString first;
+    Obj counts;
+    Arr examples;
+    auto check = [&](bool ok, QString field, QString reason) {
+        if (ok)
+            return;
+        if (!losses)
+            throw Failure{"LOSSY_EXPORT", field};
+        if (first.isEmpty())
+            first = field;
+        counts[reason] = counts.value(reason).toInt() + 1;
+        if (examples.size() < 8)
+            examples.append(Obj{{"field", field}, {"reason", reason}});
+    };
     require(version == 2000 || version == 2013, "version");
     QByteArray out;
     auto put = [&](int tag, const QByteArray &s) {
@@ -435,21 +459,25 @@ QByteArray writeDxf(const Document &document, int version) {
     number(70, 4);
     put(0, "ENDSEC");
 
-    require(document.drafting().network == sketch::Network{}, "network", "LOSSY_EXPORT");
-    require(document.drafting().sheets.empty(), "layouts", "LOSSY_EXPORT");
-    require(document.drafting().groups.empty() && document.drafting().cameras.empty(),
-            "groups or views", "LOSSY_EXPORT");
-    require(document.drafting().presets.empty(), "styles", "LOSSY_EXPORT");
-
+    auto &settings = document.drafting();
+    check(settings.network == sketch::Network{}, "network", "constraintNetwork");
+    check(settings.sheets.empty(), "layouts", "paperSpace");
+    check(settings.groups.empty(), "groups", "groups");
+    check(settings.cameras.empty(), "views", "namedViews");
+    check(settings.presets.empty(), "styles", "annotationPresets");
+    check(settings.frames.empty(), "frames", "coordinateSystems");
+    check(settings.isolate.empty(), "isolate", "layerIsolation");
     require(!document.entities().empty(), "geometry");
     for (auto &[name, layer] : document.layers()) {
-        require(layer.opacity == 1 && patterns.contains(QByteArray::fromStdString(layer.pattern)) &&
-                    std::all_of(name.begin(), name.end(),
-                                [](unsigned char c) {
-                                    return c >= 32 && c < 127 &&
-                                           !QByteArray("<>/\\\":;?*|,=`").contains(c);
-                                }),
-                QString::fromStdString(name), "LOSSY_EXPORT");
+        check(layer.opacity == 1, QString::fromStdString(name), "layerOpacity");
+        check(patterns.contains(QByteArray::fromStdString(layer.pattern)),
+              QString::fromStdString(name), "layerPattern");
+        check(std::all_of(name.begin(), name.end(),
+                          [](unsigned char c) {
+                              return c >= 32 && c < 127 &&
+                                     !QByteArray("<>/\\\":;?*|,=`").contains(c);
+                          }),
+              QString::fromStdString(name), "layerName");
     }
     int handle = 256;
     auto record = [&](QByteArray type, QByteArray subclass, int owner) {
@@ -492,16 +520,16 @@ QByteArray writeDxf(const Document &document, int version) {
     QSet<QString> seen;
     for (auto &[name, l] : document.layers()) {
         auto key = QString::fromStdString(name).toUpper();
-        require(!seen.contains(key), "case-insensitive layer names", "LOSSY_EXPORT");
+        check(!seen.contains(key), QString::fromStdString(name), "duplicateLayerName");
         seen.insert(key);
         auto color = QString::fromStdString(l.color).toLower();
         auto aci = palette.indexOf(color);
-        require(aci > 0 || version == 2013, "true color requires R2013", "LOSSY_EXPORT");
+        check(aci > 0 || version == 2013, QString::fromStdString(name), "requiresTrueColor2013");
         auto weight = qRound(l.lineweight * 100);
         static const QList<int> weights{5,  9,  13, 15, 18,  20,  25,  30,  35,  40,  50, 53,
                                         60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211};
-        require(weights.contains(weight) && std::abs(l.lineweight * 100 - weight) < 1e-9,
-                "lineweight", "LOSSY_EXPORT");
+        check(weights.contains(weight) && std::abs(l.lineweight * 100 - weight) < 1e-9,
+              QString::fromStdString(name), "lineweight");
         record("LAYER", "AcDbLayerTableRecord", layerTable);
         put(2, QByteArray::fromStdString(name));
         number(70, (l.frozen ? 1 : 0) | (l.locked ? 4 : 0));
@@ -515,7 +543,7 @@ QByteArray writeDxf(const Document &document, int version) {
     put(0, "ENDTAB");
     put(0, "ENDSEC");
     auto writeEntity = [&](const Entity &e) {
-        require(e.drivers.empty(), identifier(e.id), "LOSSY_EXPORT");
+        check(e.drivers.empty(), identifier(e.id), "drivingDimensions");
         auto begin = [&](QByteArray name, QByteArray subclass) {
             put(0, name);
             put(5, QByteArray::number(handle++, 16).toUpper());
@@ -523,7 +551,12 @@ QByteArray writeDxf(const Document &document, int version) {
             put(8, QByteArray::fromStdString(e.layer));
             put(100, subclass);
         };
-        if (auto s = std::get_if<Spline>(&e.shape)) {
+        if (auto c = std::get_if<Construction>(&e.shape)) {
+            begin(c->ray ? "RAY" : "XLINE", c->ray ? "AcDbRay" : "AcDbXline");
+            auto direction = c->end - c->start;
+            pair(10, c->start);
+            pair(11, direction * (1 / direction.norm()));
+        } else if (auto s = std::get_if<Spline>(&e.shape)) {
             begin("SPLINE", "AcDbSpline");
             number(70, 12);
             number(71, s->degree);
@@ -554,17 +587,17 @@ QByteArray writeDxf(const Document &document, int version) {
             style.remove("rotation");
             auto text = QByteArray::fromStdString(a->text);
             bool multi = text.contains('\n');
-            require(style.empty() && !text.contains("%%") && !text.contains(char(92)) &&
-                        !text.contains("%<") &&
-                        std::all_of(text.begin(), text.end(),
-                                    [&](unsigned char c) {
-                                        return (c >= 32 && (c < 127 || version == 2013)) ||
-                                               (multi && c == '\n');
-                                    }),
-                    identifier(e.id), "LOSSY_EXPORT");
+            check(style.empty(), identifier(e.id), "textStyle");
+            check(!text.contains("%%") && !text.contains(char(92)) && !text.contains("%<") &&
+                      std::all_of(text.begin(), text.end(),
+                                  [&](unsigned char c) {
+                                      return (c >= 32 && (c < 127 || version == 2013)) ||
+                                             (multi && c == '\n');
+                                  }),
+                  identifier(e.id), "textEncoding");
             if (multi) {
-                require(!text.contains('{') && !text.contains('}'), identifier(e.id),
-                        "LOSSY_EXPORT");
+                check(!text.contains('{') && !text.contains('}'), identifier(e.id),
+                      "mtextFormatting");
                 text.replace("\n", "\\P");
                 begin("MTEXT", "AcDbMText");
                 pair(10, a->position + rotated({0, a->height}, a->rotation));
@@ -582,7 +615,7 @@ QByteArray writeDxf(const Document &document, int version) {
                 put(1, text);
                 pair(11, rotated({1, 0}, a->rotation));
             } else {
-                require(text.size() <= 255, identifier(e.id), "LOSSY_EXPORT");
+                check(text.size() <= 255, identifier(e.id), "textLength");
                 begin("TEXT", "AcDbText");
                 pair(10, a->position);
                 number(40, a->height);
@@ -631,8 +664,10 @@ QByteArray writeDxf(const Document &document, int version) {
                                  rect->high,
                                  {rect->low.x, rect->high.y}};
                 poly.closed = true;
-            } else
-                throw Failure{"LOSSY_EXPORT", identifier(e.id)};
+            } else {
+                check(false, identifier(e.id), kind(e.shape));
+                return;
+            }
             begin("LWPOLYLINE", "AcDbPolyline");
             number(90, poly.vertices.size());
             number(70, poly.closed);
@@ -647,15 +682,20 @@ QByteArray writeDxf(const Document &document, int version) {
     if (!document.drafting().blocks.empty()) {
         put(0, "SECTION");
         put(2, "BLOCKS");
+        QSet<QString> blockNames;
         for (auto &[name, definition] : document.drafting().blocks) {
-            require(definition->attributes.empty(), QString::fromStdString(name), "LOSSY_EXPORT");
+            auto original = QString::fromStdString(name);
+            auto key = original.toUpper();
+            check(!blockNames.contains(key), original, "duplicateBlockName");
+            blockNames.insert(key);
+            check(definition->attributes.empty(), original, "blockAttributes");
             auto label = QByteArray::fromStdString(name);
-            require(std::all_of(label.begin(), label.end(),
-                                [](unsigned char c) {
-                                    return c >= 32 && c < 127 &&
-                                           !QByteArray("<>/\\\":;?*|,=`").contains(c);
-                                }),
-                    QString::fromStdString(name), "LOSSY_EXPORT");
+            check(std::all_of(label.begin(), label.end(),
+                              [](unsigned char c) {
+                                  return c >= 32 && c < 127 &&
+                                         !QByteArray("<>/\\\":;?*|,=`").contains(c);
+                              }),
+                  original, "blockName");
             auto marker = [&](QByteArray tag, QByteArray subclass) {
                 put(0, tag);
                 put(5, QByteArray::number(handle++, 16).toUpper());
@@ -680,6 +720,10 @@ QByteArray writeDxf(const Document &document, int version) {
         writeEntity(entity);
     put(0, "ENDSEC");
     put(0, "EOF");
+    if (!counts.empty()) {
+        *losses = {{"counts", counts}, {"examples", examples}};
+        throw Failure{"LOSSY_EXPORT", first};
+    }
     return out;
 }
 } // namespace cad

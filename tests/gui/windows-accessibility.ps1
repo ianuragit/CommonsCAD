@@ -24,3 +24,78 @@ foreach ($name in 'Command or numeric input', 'Drawing entities', 'Exact geometr
         $pattern.SetValue('')
     }
 }
+
+# Test only the installed binary and a new empty drawing on a disposable runner.
+function Invoke-DrawingButton([string]$Label) {
+    $match = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, $Label)
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        $button = $window.FindFirst($scope, $match)
+        if ($null -ne $button -and $button.Current.IsEnabled) {
+            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+            return
+        }
+        Start-Sleep -Milliseconds 75
+    }
+    throw "No enabled control named $Label"
+}
+
+function Read-DrawingReply([int]$Id) {
+    $line = $bridge.StandardOutput.ReadLineAsync()
+    if (-not $line.Wait(10000)) { throw 'Timed out waiting for the installed bridge' }
+    $message = $line.Result | ConvertFrom-Json
+    if ($message.id -ne $Id -or $message.jsonrpc -ne '2.0' -or $null -eq $message.result) {
+        throw "Unexpected JSON-RPC response for $Id"
+    }
+    return $message.result
+}
+
+Invoke-DrawingButton 'Connect external tools'
+Invoke-DrawingButton 'Copy connection configuration'
+$endpoint = $null
+for ($attempt = 0; $attempt -lt 50; $attempt++) {
+    Start-Sleep -Milliseconds 100
+    $text = Get-Clipboard -Raw
+    if ($text -and $text.StartsWith('{"mcpServers"')) {
+        $config = ($text | ConvertFrom-Json).mcpServers.commonscad
+        $endpoint = $config.args[2]
+        break
+    }
+}
+$binary = Join-Path (Split-Path $application.Path) 'cadapp-mcp.exe'
+if ($endpoint -notmatch '^commonscad-[0-9a-f-]{36}$' -or
+        [IO.Path]::GetFullPath($config.command) -ne $binary) {
+    throw 'Unexpected installed connection configuration'
+}
+$start = [Diagnostics.ProcessStartInfo]::new($binary, "--stdio --attach $endpoint")
+$start.UseShellExecute = $false
+$start.RedirectStandardInput = $true
+$start.RedirectStandardOutput = $true
+$bridge = [Diagnostics.Process]::Start($start)
+try {
+    Invoke-DrawingButton 'Approve inspection'
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"installation","version":"1"}}}')
+    if ((Read-DrawingReply 1).protocolVersion -ne '2025-06-18') { throw 'Protocol mismatch' }
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","method":"notifications/initialized"}')
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":2,"method":"tools/list"}')
+    if ('cad_guide' -notin (Read-DrawingReply 2).tools.name) { throw 'Guide missing' }
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cad_guide"}}')
+    if ((Read-DrawingReply 3).structuredContent.data.instructions -notmatch 'cad_session') {
+        throw 'Compact guide unavailable'
+    }
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"cad_session"}}')
+    $session = (Read-DrawingReply 4).structuredContent
+    if ($session.doc -ne 'd1' -or $session.rev -ne 0 -or -not $session.data.inspect -or $session.data.edit) {
+        throw 'Inspection scope or active drawing mismatch'
+    }
+    Invoke-DrawingButton 'Stop automation'
+    $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cad_query","arguments":{"doc":"d1","api":1,"query":"summary"}}}')
+    if ((Read-DrawingReply 5).structuredContent.error.code -ne 'PERMISSION_DENIED') {
+        throw 'Disconnected client retained access'
+    }
+    Write-Output 'Installed inspection session and revocation verified'
+} finally {
+    $bridge.StandardInput.Close()
+    if (-not $bridge.WaitForExit(3000)) { $bridge.Kill() }
+    $bridge.Dispose()
+}

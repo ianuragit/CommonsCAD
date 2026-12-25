@@ -2,6 +2,7 @@
 #include <QDeadlineTimer>
 #include <QFileDevice>
 #include <atomic>
+#include <functional>
 #include <memory>
 namespace cad {
 class Directory;
@@ -12,12 +13,15 @@ struct FileTarget {
     QDeadlineTimer expiry{QDeadlineTimer::Forever};
     std::shared_ptr<const Directory> parent;
     std::shared_ptr<std::atomic_bool> cancellation;
+    std::function<bool()> confirmCommit;
     FileTarget() = default;
     FileTarget(const QString &name) : path(name) {}
     bool isEmpty() const { return path.isEmpty(); }
     void clear() {
         path.clear();
         parent.reset();
+        confirmCommit = {};
+        cancellation.reset();
     }
 };
 FileTarget newFileGrant(const QString &path);

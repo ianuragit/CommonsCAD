@@ -1,4 +1,5 @@
 """Exercise the actual CLI and MCP binaries. No provider or network required."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -39,7 +40,10 @@ with subprocess.Popen([mcp, "--stdio", "--headless"], stdin=subprocess.PIPE,
     catalogue = {}
     for item in resources:
         uri = item["uri"]
-        data = json.loads(rpc("resources/read", {"uri": uri})["result"]["contents"][0]["text"])
+        raw = rpc("resources/read", {"uri": uri})["result"]["contents"][0]["text"]
+        assert item["title"] and item["description"] and item["_meta"]["version"]
+        assert hashlib.sha256(raw.encode()).hexdigest() == item["_meta"]["sha256"]
+        data = json.loads(raw)
         catalogue[uri] = data
         if uri == "cadapp://schema/api":
             assert set(data["tools"]) == names
@@ -94,7 +98,11 @@ with subprocess.Popen([mcp, "--stdio", "--headless", *grant], stdin=subprocess.P
     rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
                            clientInfo=dict(name="test", version="1")))
     rpc("notifications/initialized", notify=True)
-    assert tool("cad_session")["doc"] == "d1"
+    attached = tool("cad_session")
+    assert attached["doc"] == "d1"
+    receipt = dict(api=1, doc="d1", query="receipt", session=attached["data"]["session"],
+                   requestId=batch["requestId"])
+    assert tool("cad_query", **receipt)["data"]["status"] == "unknown"
     # Progress is opt-in. A late cancellation cannot undo the commit.
     req = dict(jsonrpc="2.0", method="tools/call", id="commit",
                params=dict(name="cad_batch", arguments=batch, _meta=dict(progressToken="draft")))
@@ -106,6 +114,8 @@ with subprocess.Popen([mcp, "--stdio", "--headless", *grant], stdin=subprocess.P
                              params=dict(progressToken="draft", progress=n, total=2))
     assert json.loads(proc.stdout.readline())["result"]["structuredContent"]["rev"] == 1
     rpc("notifications/cancelled", dict(requestId="commit"), notify=True)
+    assert tool("cad_query", **receipt)["data"] == dict(status="committed", revision=1,
+                                                       tool="cad_batch", undoId="u1")
     history = tool("cad_query",api=1,doc="d1",query="history")["data"]
     assert history["undoOrigin"]=="Automation"
     assert tool("cad_batch", **batch)["rev"] == 1
@@ -237,6 +247,14 @@ with tempfile.TemporaryDirectory() as folder:
         plate = json.loads(fixture.read_text(encoding="utf8"))
         assert tool("cad_batch", **dict(plate, mode="preview"))["rev"] == 0
         assert tool("cad_batch", **plate)["rev"] == 1
+        audit = tool("cad_query", api=1, doc="d1", query="validate")["data"]
+        assert audit["orphaned"] == 0
+        preflight = tool("cad_query", api=1, doc="d1", query="validate", version="2013")["data"]["dxf"]
+        assert not preflight["ok"] and preflight["firstError"]["code"] == "LOSSY_EXPORT"
+        losses = preflight["losses"]
+        assert losses["counts"]["hatch"] == 1 and sum(losses["counts"].values()) >= 4
+        assert {e["field"] for e in losses["examples"]} >= {"e6","e7","e8","e9"}
+        assert tool("cad_guide", uri=preflight["firstError"]["guide"])["data"]["remedy"]
         measures = tool("cad_query", api=1, doc="d1", query="measure",
                         ids=["e6","e7","e8","e9"])["data"]["items"]
         assert math.isclose(measures[0]["areaMm2"], 6000 - 36*math.pi)
@@ -341,7 +359,7 @@ def get_previews(use_mcp, fixture_name, names):
         elif fixture_name == "draw.hatch":
             outer = dict(registry["draw.rectangle"]["example"], **{"as":"boundary"})
             hatch = dict(command="draw.hatch",args=dict(entity={"ref":"boundary.entityId"},pattern="section",holes=[]))
-            send("cad_batch", dict(params,commands=[outer,hatch]))
+            send("cad_batch", dict(params,commands=[outer,hatch,registry["draw.rectangle"]["example"]]))
         elif fixture_name:
             send("cad_execute",dict(params, **registry[fixture_name]["example"]))
         params.update(baseRev=int(bool(fixture_name)), mode="preview")
@@ -437,6 +455,9 @@ with tempfile.TemporaryDirectory() as folder:
     recipe = fixture.with_name("shop-sheet.json")
     subprocess.check_output([cli, "run", recipe, "--json", "--save-new", drawing, *grant])
     original = json.loads(drawing.read_bytes())
+    reopened = Path(folder) / "shop-reopened.cad2d"
+    subprocess.check_output([cli, "convert", drawing, reopened])
+    assert json.loads(reopened.read_bytes()) == original
     assert len(original["drafting"]["layouts"]) == 2 and "Section" in original["blocks"]
     shipped = json.loads((fixture.parents[2] / "examples" / "Bracket.cad2d").read_bytes())
     for key in ("geometry","layers","drafting","blocks"):
@@ -532,3 +553,76 @@ with subprocess.Popen([cli, "serve", "--stdio", *grant],
     assert topology(1,bytes=128)["error"]["code"]=="RESPONSE_TOO_LARGE"
     proc.stdin.close()
     assert proc.wait(timeout=5)==0
+
+from acceptance import workflow
+
+outcomes = []
+for binary in ([cli, "serve", "--stdio"], [mcp, "--stdio", "--headless"]):
+    with subprocess.Popen([*binary, "--workspace", "memory", "--allow", "inspect,edit,delete"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        if binary[0] == mcp:
+            rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                                   clientInfo=dict(name="workflow", version="1")))
+            rpc("notifications/initialized", notify=True)
+            outcomes.append(workflow(tool))
+        else:
+            outcomes.append(workflow(lambda method, **args: rpc(method, args)["result"]))
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0
+assert outcomes[0] == outcomes[1]
+
+from acceptance import replay
+
+recipes = {key: data for key, data in catalogue.items() if key.startswith("cadapp://workflow/")}
+assert recipes["cadapp://workflow/plate"]["calls"][0]["args"]["commands"] == plate["commands"]
+for uri, recipe in recipes.items():
+    with tempfile.TemporaryDirectory() as folder:
+        drawing, pdf = (Path(folder) / ("sheet." + ext) for ext in ("cad2d", "pdf"))
+        options = []
+        if uri.endswith("/dxf"):
+            source = Path(folder) / "input.dxf"
+            source.write_text("0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n"
+                              "0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n30\n21\n40\n"
+                              "0\nENDSEC\n0\nEOF\n", encoding="ascii")
+            options.extend(["--open", source])
+        if uri.endswith("/plate"):
+            options.extend(["--save-new", drawing])
+        if uri.endswith(("/plate", "/plot")):
+            options.extend(["--export-new", pdf])
+        with subprocess.Popen([mcp, "--stdio", "--headless", *options, *grant],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+            rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                                   clientInfo=dict(name="recipe", version="1")))
+            rpc("notifications/initialized", notify=True)
+            replay(tool, uri, recipe)
+            proc.stdin.close()
+            assert proc.wait(timeout=5) == 0
+        if "--save-new" in options:
+            assert len(json.loads(drawing.read_bytes())["geometry"]) == 10
+        if "--export-new" in options:
+            assert pdf.read_bytes().startswith(b"%PDF-")
+print(len(recipes), "local workflow resources replayed")
+
+# A path that becomes a directory junction or symbolic link after approval
+# cannot turn a new-drawing grant into a replacement or redirected write.
+with tempfile.TemporaryDirectory() as folder:
+    destination = Path(folder) / "fresh.cad2d"
+    other = Path(folder) / "other"
+    other.mkdir()
+    with subprocess.Popen([mcp, "--stdio", "--headless", "--save-new", destination, *grant],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                               clientInfo=dict(name="grant", version="1")))
+        rpc("notifications/initialized", notify=True)
+        assert tool("cad_session")["data"]["saveNew"]
+        if sys.platform == "win32":
+            import _winapi
+            _winapi.CreateJunction(str(other), str(destination))
+        else:
+            destination.symlink_to(other, target_is_directory=True)
+        result = tool("cad_files", api=1, doc="d1", baseRev=0, action="save",
+                      mode="commit", requestId="swapped")
+        assert result["error"]["code"] == "PATH_NOT_GRANTED"
+        assert destination.samefile(other) and not list(other.iterdir())
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0

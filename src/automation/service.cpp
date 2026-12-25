@@ -4,6 +4,7 @@
 #include "commands/constraints.h"
 #include "commands/drafting.h"
 #include "commands/edit.h"
+#include "commands/maintenance.h"
 #include "document/association.h"
 #include "io/export.h"
 #include "io/grant.h"
@@ -67,6 +68,10 @@ Obj DocumentService::call(Session &session, QString tool, Obj input) {
         if (tool == "cad_query")
             response["untrusted"] = Arr{"data"};
         if (session.inspect) {
+            if (tool == "cad_session") {
+                data["session"] = session.id;
+                response["data"] = data;
+            }
             response["doc"] = handle;
             response["rev"] = drawing.revision();
         }
@@ -105,6 +110,8 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
     require(input["baseRev"] == drawing.revision(), "baseRev", "STALE_REVISION");
     Obj data{{"mode", input["mode"]}};
     if (tool == "cad_files") {
+        session.destination.confirmCommit = session.exportPath.confirmCommit =
+            session.confirmCommit;
         session.destination.cancellation = session.exportPath.cancellation = session.cancellation;
         if (session.expiry < session.destination.expiry)
             session.destination.expiry = session.expiry;
@@ -143,7 +150,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         require(session.desktop || entry->origin == session.id, "undoId", "APPROVAL_REQUIRED");
         data["undoId"] = input["undoId"];
         if (commit) {
-            session.checkpoint();
+            session.beforeCommit();
             drawing.replay(redo);
         }
     } else {
@@ -155,6 +162,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         size_t blockBudget = 100000;
         Obj results, output;
         QMap<QString, int> aliases;
+        std::map<int, int> repairs;
         for (int i = 0; i < steps.size(); ++i) {
             if (session.progress && i % 16 == 0)
                 session.progress(i, int(steps.size()));
@@ -165,7 +173,11 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                 auto args = step["args"].toObject();
                 validate(args, schema(name)["inputSchema"].toObject(), "args.");
                 int id = 0;
-                if (name == "style.define") {
+                if (name == "document.purge") {
+                    require(session.desktop || session.destructive, "delete", "PERMISSION_DENIED");
+                    output = purgeUnused(drawing, patch, args["category"].toString());
+                    data["purged"] = output;
+                } else if (name == "style.define") {
                     definePreset(patch.newSettings, args);
                     output = {{"name", args["name"]}};
                 } else if (name == "parameter.define") {
@@ -331,6 +343,15 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                                         "kind", "CONSTRAINT_CONFLICT");
                                 net.bindings[key] = args["expression"].toString().toStdString();
                             }
+                        } else if (name == "modify.reassociate") {
+                            auto replacement = args["replacement"];
+                            int to = replacement.isString()
+                                         ? entityNumber(replacement)
+                                         : aliases.value(replacement.toObject()["ref"].toString());
+                            require(to > 0 && (!replacement.isString() || to < drawing.nextId()),
+                                    "replacement");
+                            reconnect(*entity, entityNumber(args["previous"]), to);
+                            repairs[id] = i;
                         } else if (args.contains("other")) {
                             auto ref = args["other"];
                             int other = 0;
@@ -568,7 +589,12 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                     !patch.changed.contains(i))
                     continue;
                 require(!patch.after.at(next.layer).locked, "layer", "LOCKED_LAYER");
-                updateAnnotation(mark, lookup);
+                if (!updateAnnotation(mark, lookup) && repairs.contains(old.id)) {
+                    Failure failure{mark.type == "hatch" ? "INVALID_REGION" : "UNSUPPORTED_ENTITY",
+                                    "replacement"};
+                    failure.step = repairs.at(old.id);
+                    throw failure;
+                }
                 patch.changed[i] = {old, next};
                 if (!modified.contains(identifier(old.id)))
                     modified.append(identifier(old.id));
@@ -594,7 +620,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         if (!results.empty())
             data["results"] = results;
         if (commit) {
-            session.checkpoint();
+            session.beforeCommit();
             drawing.commit(std::move(patch),
                            session.desktop ? "Desktop" : session.id.toStdString());
             data["undoId"] = "u" + QString::number(drawing.revision());
@@ -606,7 +632,19 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         }
     }
     Obj reply{{"ok", true}, {"doc", handle}, {"rev", drawing.revision()}, {"data", data}};
+    if (data.contains("purged"))
+        reply["untrusted"] = Arr{"data"};
     if (commit) {
+        if (!session.desktop) {
+            auto token = session.id + "/" + key;
+            Obj info{{"status", "committed"}, {"revision", drawing.revision()}, {"tool", tool}};
+            if (data.contains("undoId"))
+                info["undoId"] = data["undoId"];
+            outcomes[token] = info;
+            outcomeKeys.enqueue(token);
+            if (outcomeKeys.size() > 128)
+                outcomes.remove(outcomeKeys.dequeue());
+        }
         session.receipts[key] = {hash, reply};
         session.order.enqueue(key);
         if (session.order.size() > 128)

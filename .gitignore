@@ -4,3 +4,4 @@
 *.user
 /packaging/windows/remove-files.nsh
 /tests/benchmarks/node_modules/
+__pycache__/
