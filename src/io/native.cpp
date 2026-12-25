@@ -127,7 +127,8 @@ namespace cad {
 static QByteArray digest(const QByteArray &bytes) {
     return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }
-Obj readDrawing(DocumentService &target, const QString &source, FileRevision *track) {
+Obj readDrawing(DocumentService &target, const QString &source, FileRevision *track,
+                const QString &inputUnits) {
     QFile f(source);
     constexpr auto limit = 32 * 1024 * 1024;
     if (!QFileInfo(source).isFile() || !f.open(QIODevice::ReadOnly))
@@ -154,7 +155,7 @@ Obj readDrawing(DocumentService &target, const QString &source, FileRevision *tr
     }
     if (QFileInfo(source).suffix().toLower() == "dxf") {
         try {
-            auto result = target.load(parseDxf(bytes, DocumentService{}.native()));
+            auto result = target.load(parseDxf(bytes, DocumentService{}.native(), inputUnits));
             if (track && result["ok"].toBool())
                 *track = {};
             if (result["ok"].toBool())

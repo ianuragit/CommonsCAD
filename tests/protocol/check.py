@@ -239,6 +239,21 @@ with tempfile.TemporaryDirectory() as folder:
                 source.replace("70\n1","70\n0"),source[:-5]]:
         dxf.write_text(bad)
         reject("validate",dxf)
+    output = Path(folder) / "unit-choice.cad2d"
+    legacy = source.replace("AC1015","AC1009").replace("9\n$INSUNITS\n70\n1\n", "")
+    for invalid in [source, source.replace("70\n1","70\n2"),
+                    legacy.replace("LINE","POLYLINE"),
+                    legacy.replace("LINE","SPLINE"),
+                    legacy.replace("LINE","INSERT\n2\nMissing"),
+                    legacy.replace("LINE","INSERT\n2\nA\n41\n2\n42\n3")]:
+        dxf.write_text(invalid)
+        reject("convert", dxf, output, "--input-units", "cm")
+        assert not output.exists()
+    dxf.write_text(legacy)
+    reject("convert", dxf, output)
+    reject("convert", dxf, output, "--input-units", "yard")
+    subprocess.check_output([cli,"convert",dxf,output,"--input-units","cm"])
+    assert json.loads(output.read_bytes())["geometry"][0]["end"] == [30,10]
     dxf.write_text(source)
     for version in ["2000","2013"]:
         dest = Path(folder) / (version+".dxf")

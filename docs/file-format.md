@@ -18,14 +18,18 @@ The desktop takes a snapshot of a changed drawing every five minutes by default.
 
 | Format | Read | Write |
 |---|---|---|
-| ASCII DXF R2000 and R2013 | Model geometry from ENTITIES, positive world Z normal, zero elevation and thickness | Millimetres at model scale. R2013 by default, CLI also offers R2000 |
-| DXF entities | POINT, LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE with signed bulges | Same six types plus rectangle as closed LWPOLYLINE |
+| ASCII DXF R2000 and R2013 | Model geometry from ENTITIES and BLOCKS, positive world Z normal, zero elevation and thickness | Millimetres at model scale. R2013 by default, CLI also offers R2000 |
+| DXF entities | POINT, LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE and classic 2D POLYLINE with signed bulges | Same with POLYLINE normalized to LWPOLYLINE and rectangles as closed LWPOLYLINE |
+| SPLINE | Open clamped control splines of degree 1–7 with at most 128 controls and positive weights | Rational control form with explicit knots and weights |
+| TEXT | Single line, baseline left, plain text, rotation and height. Fonts use defaults | Printable ASCII up to 255 bytes, no escapes or custom style |
+| BLOCK and INSERT | Nested definitions with layer 0 members, positive uniform scales and rotations. No attributes, arrays or external references | Same subset with ASCII names |
+| R12 ASCII | Basic model import including planar POLYLINE. Tested with an ezdxf fixture | No export |
 | Units and layers | Explicit $INSUNITS of 1, 4, 5 or 6 for inch, mm, cm or m. ASCII layer names. Model geometry only | Entity layer names. Only default layer properties accepted |
 | PDF | No | Vector model view or ordered named sheets with clipped viewports |
 | SVG | Restricted stroked profiles with physical dimensions | Vector model view, visible printable layers, automatic bounds with 10 mm margins |
 | PNG | No | Same view, 36–1200 dpi, maximum 32 million pixels |
 
-DXF import replaces the drawing after validation. Source IDs, tables, style overrides, metadata, layouts and non-entity sections are excluded. Review the source independently before conversion. Unsupported entities, non-planar data, unitless input and invalid counts fail import. R12 remains unverified. The in-tree adapter is a limited geometry converter. No external reference is fetched. Native files preserve constraints and links. DXF export refuses unsupported content including annotations, drivers and custom layer styles. A full loss report and import preview remain open.
+DXF import replaces the drawing after validation. Source IDs, tables, style overrides, metadata, layouts and unsupported sections are excluded. Review the source independently before conversion. Unsupported entities, non-planar data, and invalid counts fail import. For absent or zero $INSUNITS, choose units on open or run `cadapp-cli convert old.dxf drawing.cad2d --input-units in`. Valid choices are in, mm, cm and m. A declared nonzero unit cannot be overridden. The in-tree adapter is a limited geometry converter. No external reference is fetched. Native files preserve constraints and links. DXF export refuses unsupported content including associative annotations, drivers and custom layer styles. A full loss report and import preview remain open.
 
 Run `python3 tests/protocol/interchange.py build/release` after installing the optional verification dependencies listed in the notices. It creates independent fixtures, audits them on return and measures PDF segments at two scales.
 
@@ -33,7 +37,7 @@ The optional drafting object contains a permutation of all layer names in order,
 
 The optional blocks dictionary contains up to 128 named base points and member lists. A block reference stores name, position, positive scale and rotation angle. Resolution limits include 16 levels, 1,024 parts per instance and 100,000 member visits across placed instances. The loader rejects missing and cyclic definitions. Resolved world parts are derived.
 
-The drafting object can also hold up to 16 layouts of up to eight viewports, and a network with parameters, geometric links and expression bindings. See the structural schema for fields. The native loader checks viewport placement, layer names and constraint residuals. The DXF subset cannot represent sheets, blocks or expression networks and refuses to export these drawings. A PDF is a presentation copy.
+The drafting object can also hold up to 16 layouts of up to eight viewports, and a network with parameters, geometric links and expression bindings. See the structural schema for fields. The native loader checks viewport placement, layer names and constraint residuals. The DXF subset cannot represent sheets or expression networks and refuses to export these drawings. A PDF is a presentation copy.
 
 ## SVG import
 

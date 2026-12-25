@@ -616,6 +616,14 @@ Window::Window(bool enableRecovery)
         if (path.isEmpty() || !discard())
             return;
         auto result = readDrawing(service, path, &disk);
+        if (result["error"].toObject()["code"] == "DXF_UNITS") {
+            auto units = QInputDialog::getItem(
+                this, tr("DXF import"), tr("This file is unitless. One drawing unit represents"),
+                {"mm", "cm", "m", "in"}, 0, false);
+            if (units.isEmpty())
+                return;
+            result = readDrawing(service, path, &disk, units);
+        }
         if (report(result)) {
             recovery.clear();
             owner = Session{true, true, true};

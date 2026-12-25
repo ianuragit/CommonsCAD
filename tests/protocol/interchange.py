@@ -34,6 +34,15 @@ with tempfile.TemporaryDirectory() as folder:
         model.add_ellipse((10, 6), (3, 4), .5)
         model.add_lwpolyline([(0, 0, 1), (40, 0, 0), (40, 20, -.5)],
                              format="xyb", close=True)
+        curve = model.add_open_spline([(3, 0), (3, 3), (0, 3)], degree=2)
+        curve.weights = [1, 2**-.5, 1]
+        curve.dxf.flags = 4
+        model.add_text("Bore A", height=2.5, rotation=30).set_placement((10, 7))
+        pin = doc.blocks.new("Pin", base_point=(3, 4))
+        pin.add_circle((3, 4), radius=2)
+        assembly = doc.blocks.new("Assembly")
+        assembly.add_blockref("Pin", (4, 5))
+        model.add_blockref("Assembly", (41, 9), dxfattribs={"rotation": 25, "xscale": 2, "yscale": 2})
         doc.saveas(source)
         target = root / f"output-{version}.dxf"
         subprocess.check_output([cli, "convert", source, target, "--version", version])
@@ -50,7 +59,30 @@ with tempfile.TemporaryDirectory() as folder:
         assert math.isclose(items[3].dxf.end_angle, 30)
         assert items[4].dxf.major_axis.isclose((3, 4, 0))
         assert items[5].closed and [v[-1] for v in items[5]] == [1, 0, -.5]
-        print(version, "six entities,", len(audit.fixes), "audit fixes")
+        assert list(items[6].knots) == list(curve.knots)
+        assert list(items[6].weights) == list(curve.weights)
+        assert items[6].construction_tool().point(.5).isclose((3 / math.sqrt(2),) * 2)
+        assert items[7].dxf.text == "Bore A" and math.isclose(items[7].dxf.rotation, 30)
+        assert items[7].dxf.insert.isclose((10, 7)) and items[7].dxf.height == 2.5
+        assert items[8].dxf.name == "Assembly" and items[8].dxf.xscale == 2
+        assert result.blocks["Pin"].block.dxf.base_point.isclose((3,4))
+        hole = next(next(items[8].virtual_entities()).virtual_entities())
+        assert hole.dxf.radius == 4
+        rad = math.radians(25)
+        assert hole.dxf.center.isclose((41+8*math.cos(rad)-10*math.sin(rad),
+                                        9+8*math.sin(rad)+10*math.cos(rad)))
+        print(version, "nine model entities,", len(audit.fixes), "audit fixes")
+
+    source = root / "legacy.dxf"
+    legacy = ezdxf.new("R12")
+    path = legacy.modelspace().add_polyline2d([(0, 0), (1, 0), (1, 2)], close=True)
+    path.vertices[0].dxf.bulge = -.5
+    legacy.saveas(source)
+    target = root / "legacy-mm.dxf"
+    subprocess.check_output([cli, "convert", source, target, "--input-units", "in"])
+    result = ezdxf.readfile(target)
+    poly = result.modelspace()[0]
+    assert poly.closed and poly[0][-1] == -.5 and poly[2][1] == 50.8
 
     import json
     native = root / "sheets.cad2d"

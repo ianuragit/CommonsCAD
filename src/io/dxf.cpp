@@ -34,26 +34,40 @@ struct Reader {
     Obj entity(double factor, Obj &layers) {
         auto type = value;
         require(type == "LINE" || type == "POINT" || type == "CIRCLE" || type == "ARC" ||
-                    type == "LWPOLYLINE" || type == "ELLIPSE",
+                    type == "LWPOLYLINE" || type == "ELLIPSE" || type == "POLYLINE" ||
+                    type == "SPLINE" || type == "TEXT" || type == "INSERT",
                 QString::fromLatin1(type.first(std::min<qsizetype>(type.size(), 32))),
                 "UNSUPPORTED_ENTITY");
         next();
         QMap<int, double> tags;
         QString layer = "0";
-        Arr vertices, bulges;
+        Arr vertices, bulges, weights, knots;
+        QString label;
+        auto spline = type == "SPLINE";
         while (code != 0) {
-            if (code == 8) {
+            if ((type == "TEXT" && code == 1) || (type == "INSERT" && code == 2)) {
+                require(label.isEmpty() && value.isValidUtf8(), "DXF text");
+                label = QString::fromUtf8(value);
+                require(!label.contains("%%") && !label.contains(QChar(92)), "DXF escapes",
+                        "UNSUPPORTED_ENTITY");
+            } else if (spline && (code == 40 || code == 41)) {
+                auto &list = code == 40 ? knots : weights;
+                require(list.size() < 136, "spline", "RESOURCE_LIMIT");
+                list.append(number(value));
+            } else if (code == 8) {
                 layer = QString::fromLatin1(value);
                 checkLayer(layer);
                 require(value.isValidUtf8() && layer.toUtf8() == value, "DXF layer encoding");
             } else if (code == 67 || code == 30 || code == 31 || code == 38 || code == 39 ||
                        code == 210 || code == 220 || code == 230 || code == 43 || code == 60 ||
-                       (type == "LWPOLYLINE" && (code == 40 || code == 41))) {
+                       ((type == "LWPOLYLINE" || type == "POLYLINE") &&
+                        (code == 40 || code == 41))) {
                 require(number(value) == (code == 230 ? 1 : 0), "DXF plane, width or visibility",
                         "UNSUPPORTED_ENTITY");
-            } else if (type == "LWPOLYLINE" && (code == 10 || code == 20 || code == 42)) {
+            } else if ((type == "LWPOLYLINE" || spline) &&
+                       (code == 10 || code == 20 || (!spline && code == 42))) {
                 if (code == 10) {
-                    require(vertices.size() < 4096 &&
+                    require(vertices.size() < (spline ? 128 : 4096) &&
                                 (vertices.empty() || vertices.last().toArray().size() == 2),
                             "DXF vertex");
                     vertices.append(Arr{number(value) * factor});
@@ -70,7 +84,8 @@ struct Reader {
                 }
             } else if (code == 10 || code == 11 || code == 20 || code == 21 || code == 40 ||
                        code == 41 || code == 42 || code == 50 || code == 51 || code == 70 ||
-                       code == 90) {
+                       code == 90 || code == 66 || code == 71 || code == 72 || code == 73 ||
+                       code == 74) {
                 require(!tags.contains(code), "DXF duplicate group");
                 tags[code] = number(value);
             }
@@ -86,7 +101,66 @@ struct Reader {
             return tags.value(tag);
         };
         auto xyAt = [&](int k) { return Point{get(k) * factor, get(k + 10) * factor}; };
-        if (type == "LWPOLYLINE") {
+        if (type == "POLYLINE") {
+            while (code == 0 && value == "VERTEX") {
+                next();
+                QMap<int, double> point;
+                while (code != 0) {
+                    if (code == 10 || code == 20 || code == 42) {
+                        require(!point.contains(code), "DXF vertex");
+                        point[code] = number(value);
+                    } else if (code == 30 || code == 40 || code == 41 || code == 70 || code == 39 ||
+                               code == 50 || code == 210 || code == 220 || code == 230)
+                        require(number(value) == (code == 230 ? 1 : 0),
+                                "non-planar or fitted vertex", "UNSUPPORTED_ENTITY");
+                    next();
+                }
+                require(vertices.size() < 4096 && point.contains(10) && point.contains(20),
+                        "DXF vertex");
+                vertices.append(Arr{point[10] * factor, point[20] * factor});
+                bulges.append(point.value(42));
+            }
+            expect(0, "SEQEND");
+            while (code != 0)
+                next();
+            tags[90] = vertices.size();
+        }
+        if (type == "INSERT") {
+            auto scale = tags.value(41, 1);
+            require(scale > 0 && tags.value(42, 1) == scale && tags.value(66) == 0 &&
+                        tags.value(70, 1) == 1 && tags.value(71, 1) == 1,
+                    "insert array, attributes or scale", "UNSUPPORTED_ENTITY");
+            item["type"] = "block";
+            item["name"] = label;
+            item["position"] = xy(xyAt(10));
+            item["angle"] = tags.value(50) * fullTurn / 360;
+            item["scale"] = scale;
+        } else if (type == "TEXT") {
+            require(tags.value(41, 1) == 1 && tags.value(51) == 0 && tags.value(71) == 0 &&
+                        tags.value(72) == 0 && tags.value(73) == 0,
+                    "text alignment or distortion", "UNSUPPORTED_ENTITY");
+            item["type"] = "text";
+            item["text"] = label;
+            item["height"] = get(40) * factor;
+            item["position"] = xy(xyAt(10));
+            item["style"] = Obj{{"rotation", tags.value(50) * fullTurn / 360}};
+        } else if (spline) {
+            auto flags = tags.value(70);
+            require((flags == 0 || flags == 4 || flags == 8 || flags == 12) &&
+                        tags.value(74) == 0 && get(72) == knots.size() &&
+                        get(73) == vertices.size() && !vertices.empty() &&
+                        vertices.last().toArray().size() == 2,
+                    "spline flags or count", "UNSUPPORTED_ENTITY");
+            if (weights.empty())
+                for (qsizetype i = 0; i < vertices.size(); i++)
+                    weights.append(1);
+            require(weights.size() == vertices.size(), "weights");
+            item["type"] = "spline";
+            item["degree"] = get(71);
+            item["controls"] = vertices;
+            item["weights"] = weights;
+            item["knots"] = knots;
+        } else if (type == "LWPOLYLINE" || type == "POLYLINE") {
             auto flags = tags.value(70);
             require(flags == 0 || flags == 1 || flags == 128 || flags == 129, "DXF flags");
             bool closed = int(flags) & 1;
@@ -132,11 +206,18 @@ struct Reader {
     }
 };
 } // namespace
-Obj parseDxf(const QByteArray &source, Obj blank) {
+Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
     Reader r{source, -1, {}};
     r.next();
     QByteArrayView version;
     double factor = 0;
+    if (!inputUnits.isEmpty()) {
+        factor = QMap<QString, double>{{"in", 25.4}, {"mm", 1}, {"cm", 10}, {"m", 1000}}.value(
+            inputUnits);
+        require(factor > 0, "--input-units");
+    }
+    bool declared = false;
+    Obj blocks;
     Arr geometry;
     Obj layers = blank["layers"].toObject();
     bool found = false;
@@ -145,7 +226,48 @@ Obj parseDxf(const QByteArray &source, Obj blank) {
         require(r.code == 2, "DXF section");
         auto section = r.value;
         r.next();
-        if (section == "ENTITIES") {
+        if (section == "BLOCKS") {
+            require(!found && blocks.empty(), "DXF BLOCKS");
+            require(factor > 0, "$INSUNITS", "DXF_UNITS");
+            while (r.code == 0 && r.value == "BLOCK") {
+                r.next();
+                QString name;
+                QMap<int, double> base;
+                while (r.code != 0) {
+                    if (r.code == 2) {
+                        require(name.isEmpty(), "block name");
+                        name = QString::fromLatin1(r.value);
+                    }
+                    if (r.code == 70 || r.code == 30)
+                        require(Reader::number(r.value) == 0, "external or non-planar block",
+                                "UNSUPPORTED_ENTITY");
+                    if (r.code == 10 || r.code == 20) {
+                        require(!base.contains(r.code), "base");
+                        base[r.code] = Reader::number(r.value) * factor;
+                    }
+                    r.next();
+                }
+                const auto key = name.toUpper();
+                bool space = key == "*MODEL_SPACE" || key == "*PAPER_SPACE" ||
+                             key == "$MODEL_SPACE" || key == "$PAPER_SPACE";
+                Arr parts;
+                while (r.code == 0 && r.value != "ENDBLK") {
+                    require(!space && parts.size() < 256, "block content", "UNSUPPORTED_ENTITY");
+                    auto part = r.entity(factor, layers);
+                    require(part.take("layer") == "0", "block layer", "UNSUPPORTED_ENTITY");
+                    parts.append(part);
+                }
+                r.expect(0, "ENDBLK");
+                while (r.code != 0)
+                    r.next();
+                if (!space) {
+                    checkLayer(name);
+                    require(base.size() == 2 && !blocks.contains(name) && blocks.size() < 128,
+                            "block definition");
+                    blocks[name] = Obj{{"base", Arr{base[10], base[20]}}, {"members", parts}};
+                }
+            }
+        } else if (section == "ENTITIES") {
             require(!found && (version == "AC1015" || version == "AC1027" || version == "AC1009"),
                     "DXF version", "UNSUPPORTED_VERSION");
             require(factor > 0, "$INSUNITS", "DXF_UNITS");
@@ -165,11 +287,18 @@ Obj parseDxf(const QByteArray &source, Obj blank) {
                 } else if (section == "HEADER" && r.code == 9 && r.value == "$INSUNITS") {
                     r.next();
                     require(r.code == 70, "$INSUNITS");
-                    factor = r.value == "1"   ? 25.4
-                             : r.value == "4" ? 1
-                             : r.value == "5" ? 10
-                             : r.value == "6" ? 1000
-                                              : 0;
+                    require(!declared, "duplicate $INSUNITS");
+                    declared = true;
+                    if (r.value != "0") {
+                        require(inputUnits.isEmpty(),
+                                "--input-units applies only to unitless files");
+                        factor = r.value == "1"   ? 25.4
+                                 : r.value == "4" ? 1
+                                 : r.value == "5" ? 10
+                                 : r.value == "6" ? 1000
+                                                  : 0;
+                        require(factor > 0, "$INSUNITS", "UNSUPPORTED_ENTITY");
+                    }
                 }
                 r.next();
             }
@@ -177,6 +306,7 @@ Obj parseDxf(const QByteArray &source, Obj blank) {
     }
     require(found && r.code == 0 && r.value == "EOF" && r.input.trimmed().empty(), "DXF end");
     blank.remove("drafting");
+    blank["blocks"] = blocks;
     blank["layers"] = layers;
     blank["geometry"] = geometry;
     return blank;
@@ -199,14 +329,13 @@ QByteArray writeDxf(const Document &document, int version) {
     put(9, "$INSUNITS");
     number(70, 4);
     put(0, "ENDSEC");
-    put(0, "SECTION");
-    put(2, "ENTITIES");
+
     require(document.drafting().network == sketch::Network{}, "network", "LOSSY_EXPORT");
     require(document.drafting().sheets.empty(), "layouts", "LOSSY_EXPORT");
     require(document.drafting().groups.empty() && document.drafting().cameras.empty(),
             "groups or views", "LOSSY_EXPORT");
     require(document.drafting().presets.empty(), "styles", "LOSSY_EXPORT");
-    require(document.drafting().blocks.empty(), "blocks", "LOSSY_EXPORT");
+
     require(!document.entities().empty(), "geometry");
     for (auto &[name, layer] : document.layers()) {
         require(layer == Layer{} &&
@@ -217,16 +346,58 @@ QByteArray writeDxf(const Document &document, int version) {
                                 }),
                 QString::fromStdString(name), "LOSSY_EXPORT");
     }
-    for (auto &e : document.entities()) {
+    int handle = 256;
+    auto writeEntity = [&](const Entity &e) {
         require(e.drivers.empty(), identifier(e.id), "LOSSY_EXPORT");
         auto begin = [&](QByteArray name, QByteArray subclass) {
             put(0, name);
-            put(5, QByteArray::number(e.id + 256, 16).toUpper());
+            put(5, QByteArray::number(handle++, 16).toUpper());
             put(100, "AcDbEntity");
             put(8, QByteArray::fromStdString(e.layer));
             put(100, subclass);
         };
-        if (auto line = std::get_if<Line>(&e.shape)) {
+        if (auto s = std::get_if<Spline>(&e.shape)) {
+            begin("SPLINE", "AcDbSpline");
+            number(70, 12);
+            number(71, s->degree);
+            number(72, s->knots.size());
+            number(73, s->controls.size());
+            number(74, 0);
+            number(210, 0);
+            number(220, 0);
+            number(230, 1);
+            for (auto k : s->knots)
+                number(40, k);
+            for (auto w : s->weights)
+                number(41, w);
+            for (auto p : s->controls) {
+                pair(10, p);
+                number(30, 0);
+            }
+        } else if (auto b = std::get_if<Block>(&e.shape)) {
+            begin("INSERT", "AcDbBlockReference");
+            put(2, QByteArray::fromStdString(b->name));
+            pair(10, b->position);
+            number(41, b->scale);
+            number(42, b->scale);
+            number(50, b->angle * 360 / fullTurn);
+        } else if (auto a = std::get_if<Annotation>(&e.shape); a && a->type == "text") {
+            auto data = annotationData(*a);
+            auto style = data["style"].toObject();
+            style.remove("rotation");
+            auto text = QByteArray::fromStdString(a->text);
+            require(style.empty() && text.size() <= 255 && text.trimmed() == text &&
+                        !text.contains("%%") && !text.contains(char(92)) &&
+                        std::all_of(text.begin(), text.end(),
+                                    [](unsigned char c) { return c >= 32 && c < 127; }),
+                    identifier(e.id), "LOSSY_EXPORT");
+            begin("TEXT", "AcDbText");
+            pair(10, a->position);
+            number(40, a->height);
+            put(1, text);
+            number(50, a->rotation * 360 / fullTurn);
+            put(100, "AcDbText");
+        } else if (auto line = std::get_if<Line>(&e.shape)) {
             begin("LINE", "AcDbLine");
             pair(10, line->start);
             pair(11, line->end);
@@ -279,7 +450,40 @@ QByteArray writeDxf(const Document &document, int version) {
             }
         }
         require(out.size() <= 32 * 1024 * 1024, "DXF", "RESOURCE_LIMIT");
+    };
+    if (!document.drafting().blocks.empty()) {
+        put(0, "SECTION");
+        put(2, "BLOCKS");
+        for (auto &[name, definition] : document.drafting().blocks) {
+            auto label = QByteArray::fromStdString(name);
+            require(std::all_of(label.begin(), label.end(),
+                                [](unsigned char c) {
+                                    return c >= 32 && c < 127 &&
+                                           !QByteArray("<>/\\\":;?*|,=`").contains(c);
+                                }),
+                    QString::fromStdString(name), "LOSSY_EXPORT");
+            auto marker = [&](QByteArray tag, QByteArray subclass) {
+                put(0, tag);
+                put(5, QByteArray::number(handle++, 16).toUpper());
+                put(100, "AcDbEntity");
+                put(8, "0");
+                put(100, subclass);
+            };
+            marker("BLOCK", "AcDbBlockBegin");
+            put(2, label);
+            number(70, 0);
+            pair(10, definition->base);
+            put(3, label);
+            for (auto &member : definition->members)
+                writeEntity({0, member});
+            marker("ENDBLK", "AcDbBlockEnd");
+        }
+        put(0, "ENDSEC");
     }
+    put(0, "SECTION");
+    put(2, "ENTITIES");
+    for (auto &entity : document.entities())
+        writeEntity(entity);
     put(0, "ENDSEC");
     put(0, "EOF");
     return out;

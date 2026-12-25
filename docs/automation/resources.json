@@ -10381,7 +10381,7 @@
     "code": "DXF_UNITS",
     "guide": "cadapp://errors/DXF_UNITS",
     "message": "dxf units",
-    "remedy": "Specify DXF $INSUNITS as inches, mm, cm or m before import."
+    "remedy": "Choose drawing units or use convert --input-units mm, cm, m or in for unitless DXF."
   },
   "cadapp://errors/FILE_CONFLICT": {
     "code": "FILE_CONFLICT",

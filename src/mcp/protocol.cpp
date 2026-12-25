@@ -162,7 +162,8 @@ int launch(QStringList args, bool mcp) {
             << (mcp ? "cadapp-mcp --stdio --headless"
                     : "cadapp-cli describe [command] --json | guide --compact | guide URI "
                       "--json | run FILE "
-                      "--json | info FILE | validate FILE | convert INPUT OUTPUT [--scale NUMBER] "
+                      "--json | info FILE | validate FILE | convert INPUT OUTPUT [--input-units "
+                      "mm|cm|m|in] [--scale NUMBER] "
                       "[--layout NAME] [--dpi NUMBER] [--version 2000|2013] | serve --stdio")
             << " [--open FILE] [--save-new FILE] [--export-new FILE] [--workspace memory --allow "
                "inspect|inspect,edit|inspect,edit,delete]\n";
@@ -202,11 +203,20 @@ int launch(QStringList args, bool mcp) {
     if (!mcp && !args.isEmpty()) {
         if (args[0] == "convert" && args.size() >= 3) {
             session.inspect = true;
+            QString units;
+            auto index = args.indexOf("--input-units", 3);
+            if (index >= 0) {
+                if (index % 2 == 0 || index + 1 >= args.size() ||
+                    QFileInfo(args[1]).suffix().toLower() != "dxf" || args[index + 1].isEmpty())
+                    return output(error({"INVALID_ARGUMENT", "--input-units"}));
+                args.removeAt(index);
+                units = args.takeAt(index);
+            }
             if (QFileInfo(args[2]).suffix().toLower() == "cad2d" && args.size() == 3)
                 session.destination = QFileInfo(args[2]).absoluteFilePath();
             else
                 session.exportPath = QFileInfo(args[2]).absoluteFilePath();
-            auto reply = readDrawing(service, args[1]);
+            auto reply = readDrawing(service, args[1], nullptr, units);
             if (!reply["ok"].toBool())
                 return output(reply);
             Obj req{{"action", session.destination.isEmpty() ? "export" : "save"},
