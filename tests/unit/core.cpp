@@ -369,6 +369,13 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
             REQUIRE(items.size() == 3);
             auto arc = std::get<Arc>(items[2].shape);
             CHECK(std::abs(arc.radius - 10) < 1e-8);
+            auto a = std::get<Line>(items[0].shape), b = std::get<Line>(items[1].shape);
+            CHECK((a.start - Point{10, 0}).norm() < 1e-9);
+            CHECK((b.start - Point{0, 10}).norm() < 1e-9);
+            CHECK(arc.distance(a.start) < 1e-9);
+            CHECK(arc.distance(b.start) < 1e-9);
+            CHECK(std::abs((a.end - a.start).dot(a.start - arc.center)) < 1e-8);
+            CHECK(std::abs((b.end - b.start).dot(b.start - arc.center)) < 1e-8);
             CHECK((arc.center - Point{10, 10}).norm() < 1e-8);
             CHECK(std::abs(std::get<Line>(items[0].shape).start.x - 10) < 1e-9);
         }
@@ -1190,4 +1197,85 @@ TEST_CASE("ellipse projection is bounded by the sweep and resolves the seam and 
     Box central{{-1, -1}, {1, 1}};
     CHECK(d.within(central).empty());
     CHECK(d.nearFeatures(central).size() == 1);
+}
+
+TEST_CASE("interior trim preserves signed arcs and can split open paths or open closed paths") {
+    Entity boundary{2, Circle{{10, 0}, 3}};
+    Entity path{1, Polyline{{{0, 0}, {5, 0}, {15, 0}, {20, 0}}, {}, false}};
+    auto original = path;
+    auto edit = corner(path, boundary, "modify.trim", {{"pick", Arr{10, 0}}});
+    REQUIRE(edit.copies.size() == 1);
+    CHECK(std::get<Polyline>(path.shape).length() == 7);
+    CHECK(std::get<Polyline>(edit.copies.front().shape).length() == 7);
+    path = original;
+    corner(path, boundary, "modify.trim", {{"firstEnd", "start"}});
+    CHECK(std::get<Polyline>(path.shape).length() == 13);
+    path = original;
+    CHECK_THROWS_AS(corner(path, boundary, "modify.trim", {{"pick", Arr{7, 0}}}), Failure);
+    boundary.shape = Line{{0, -12}, {0, 12}};
+    for (double sign : {1., -1.}) {
+        path.shape = Polyline{{{-10, 0}, {10, 0}}, {sign, sign}, true};
+        corner(path, boundary, "modify.trim", {{"pick", Arr{10, 0}}});
+        auto p = std::get<Polyline>(path.shape);
+        REQUIRE_FALSE(p.closed);
+        CHECK(std::abs(p.length() - 10 * std::numbers::pi) < 1e-9);
+        CHECK(p.distance({-10, 0}) < 1e-8);
+        CHECK(sign * p.bulge(0) > 0);
+    }
+}
+TEST_CASE("parallel and overlapping limits reject trim and extend without moving endpoints") {
+    for (auto cmd : {"modify.trim", "modify.extend"}) {
+        for (double y : {0., 1e-13}) {
+            Entity e{1, Line{{0, 0}, {10, 0}}}, other{2, Line{{2, 0}, {20, y}}};
+            CHECK_THROWS_AS(corner(e, other, cmd, {{"firstEnd", "end"}}), Failure);
+            auto l = std::get<Line>(e.shape);
+            CHECK(l.valid());
+            CHECK(l.start.x == 0);
+            CHECK(l.end.x == 10);
+        }
+    }
+}
+
+TEST_CASE("stretch moves selected grips together and rejects duplicate grip indices") {
+    Entity path{1, Polyline{{{0, 0}, {5, 0}, {5, 5}, {0, 5}}, {0, 1, 0, 0}, true}};
+    Obj args{{"indices", Arr{1, 2}}, {"delta", Arr{5, 0}}};
+    editEntity(path, "modify.stretch", args, {});
+    auto p = std::get<Polyline>(path.shape);
+    CHECK(p.vertices[1].x == 10);
+    CHECK(p.vertices[2].x == 10);
+    CHECK(p.vertices[0].x == 0);
+    CHECK(p.curve(1).radius == 2.5);
+    args["indices"] = Arr{1, 1};
+    CHECK_THROWS_AS(editEntity(path, "modify.stretch", args, {}), Failure);
+}
+TEST_CASE("match copies style and layer while preserving text and destination geometry") {
+    DocumentService d;
+    Session s{true, true};
+    auto batch = [&](Arr commands) {
+        return d.call(s, "cad_batch",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"mode", "commit"},
+                       {"requestId", uuid()},
+                       {"baseRev", d.model().revision()},
+                       {"commands", commands}});
+    };
+    Obj layer{{"command", "layer.set"},
+              {"args", Obj{{"name", "Notes"}, {"visible", true}, {"locked", false}}}};
+    auto text = [](QString content, QString layer, double h) {
+        return Obj{
+            {"command", "draw.text"},
+            {"args",
+             Obj{{"layer", layer}, {"position", Arr{h, h}}, {"text", content}, {"height", h}}}};
+    };
+    REQUIRE(batch({layer, text("first", "0", 3), text("second", "Notes", 7)})["ok"].toBool());
+    Obj match{{"command", "modify.match"},
+              {"args", Obj{{"entity", "e1"}, {"other", "e2"}, {"fields", "both"}}}};
+    REQUIRE(batch({match})["ok"].toBool());
+    auto e = d.model().entities()[0];
+    CHECK(e.layer == "Notes");
+    auto a = std::get<Annotation>(e.shape);
+    CHECK(a.text == "first");
+    CHECK(a.height == 7);
+    CHECK(a.position.x == 3);
 }

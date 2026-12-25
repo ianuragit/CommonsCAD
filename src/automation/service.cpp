@@ -364,6 +364,23 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                                             "kind", "REDUNDANT_CONSTRAINT");
                                     net.links[id] = next;
                                 }
+                            } else if (name == "modify.match") {
+                                if (args["fields"] != "format")
+                                    editEntity(*entity, "modify.layer",
+                                               {{"layer", QString::fromStdString(second->layer)}},
+                                               patch.after);
+                                if (args["fields"] != "layer") {
+                                    auto dst = std::get_if<Annotation>(&entity->shape);
+                                    auto src = std::get_if<Annotation>(&second->shape);
+                                    require(dst && src && src->type == dst->type, "other",
+                                            "UNSUPPORTED_ENTITY");
+                                    auto style = annotationData(*src)["style"].toObject();
+                                    style.remove("override");
+                                    style["height"] = src->height;
+                                    auto keep = dst->overrideText;
+                                    applyStyle(*dst, style);
+                                    dst->overrideText = keep;
+                                }
                             } else
                                 change = corner(*entity, *second, name, args);
                             if (editBoth)

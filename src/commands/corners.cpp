@@ -105,6 +105,111 @@ static Polyline joinPath(Polyline a, Polyline b) {
     return a;
 }
 
+// Segment index plus a fraction of directed line length or signed sweep.
+// Integer parameters preserve the exact input vertices at shared cuts.
+static double parameter(const Polyline &p, size_t i, Point q) {
+    auto [a, b] = p.chord(i);
+    if ((q - a).norm() <= tolerance(a))
+        return double(i);
+    if ((q - b).norm() <= tolerance(b))
+        return double(i + 1);
+    double t;
+    if (auto k = p.bulge(i)) {
+        auto arc = p.curve(i);
+        auto angle = directedAngle(a - arc.center, q - arc.center);
+        t = positiveAngle(k > 0 ? angle : -angle) / arc.sweep;
+    } else
+        t = (q - a).dot(b - a) / (b - a).dot(b - a);
+    return double(i) + std::clamp(t, 0., 1.);
+}
+static Polyline portion(const Polyline &p, double from, double to) {
+    Polyline out;
+    while (from < to) {
+        auto part = static_cast<size_t>(from);
+        size_t i = part % p.count();
+        double end = std::min(to, double(part + 1));
+        auto k = p.bulge(i);
+        auto at = [&](double t) {
+            auto [a, b] = p.chord(i);
+            if (t == 0)
+                return a;
+            if (t == 1)
+                return b;
+            if (!k)
+                return a + (b - a) * t;
+            auto arc = p.curve(i);
+            return arc.at(arc.startAngle + (k < 0 ? 1 - t : t) * arc.sweep);
+        };
+        if (out.vertices.empty())
+            out.vertices.push_back(at(from - part));
+        out.vertices.push_back(at(end - part));
+        out.bulges.push_back(end - from == 1 ? k : std::tan((end - from) * std::atan(k)));
+        from = end;
+    }
+    require(out.valid(), "pick", "DEGENERATE_GEOMETRY");
+    return out;
+}
+static EditResult trimPath(Entity &entity, const Polyline &p, const Shape &boundary,
+                           const Obj &args) {
+    require(simplePath(p), "entity", "DEGENERATE_GEOMETRY");
+    auto limits = edges(boundary), segments = edges(p);
+    require(!limits.empty() && limits.size() <= 1024, "other", "UNSUPPORTED_ENTITY");
+    bool picked = args.contains("pick");
+    require(!p.closed || picked, "pick", "MISSING_ARGUMENT");
+    std::vector<double> cuts;
+    const double n = double(p.count());
+    std::optional<double> where;
+    for (size_t i = 0; i < segments.size(); ++i) {
+        if (picked) {
+            auto q = point(args["pick"]);
+            if (std::visit([&](auto &shape) { return shape.distance(q); }, segments[i]) <=
+                tolerance(q))
+                where = parameter(p, i, q);
+        }
+        for (auto &edge : limits) {
+            auto hits = edgeIntersection(segments[i], edge);
+            require(!hits.overlap, "other", "DEGENERATE_GEOMETRY");
+            for (auto q : hits.points) {
+                auto t = parameter(p, i, q);
+                if (p.closed)
+                    cuts.push_back(t == n ? 0. : t);
+                else if (t > 0 && t < n)
+                    cuts.push_back(t);
+            }
+        }
+    }
+    std::sort(cuts.begin(), cuts.end());
+    cuts.erase(
+        std::unique(cuts.begin(), cuts.end(), [](double a, double b) { return b - a < 1e-13; }),
+        cuts.end());
+    require(cuts.size() >= size_t(1 + p.closed), "other", "DEGENERATE_GEOMETRY");
+    if (!picked) {
+        entity.shape =
+            args["firstEnd"] == "start" ? portion(p, cuts.front(), n) : portion(p, 0, cuts.back());
+        return {};
+    }
+    require(where.has_value(), "pick", "INVALID_ARGUMENT");
+    if (p.closed && *where == n)
+        where = 0.;
+    for (auto cut : cuts)
+        require(std::abs(*where - cut) > 1e-13, "pick", "DEGENERATE_GEOMETRY");
+    auto it = std::upper_bound(cuts.begin(), cuts.end(), *where);
+    double before = it == cuts.begin() ? 0. : *std::prev(it);
+    double after = it == cuts.end() ? n : *it;
+    if (p.closed) {
+        if (it == cuts.begin() || it == cuts.end())
+            entity.shape = portion(p, cuts.front(), cuts.back());
+        else
+            entity.shape = portion(p, after, before + n);
+        return {};
+    }
+    EditResult result;
+    if (before > 0 && after < n)
+        result.copies.push_back({0, portion(p, after, n), entity.layer});
+    entity.shape = before > 0 ? portion(p, 0, before) : portion(p, after, n);
+    return result;
+}
+
 EditResult corner(Entity &first, Entity &second, QString name, const Obj &args) {
     if (name == "modify.tangentFillet") {
         auto r = args["radius"].toDouble();
@@ -113,6 +218,10 @@ EditResult corner(Entity &first, Entity &second, QString name, const Obj &args) 
         size_t i = args["solution"].toInt();
         require(i < choices.size(), "solution", "DEGENERATE_GEOMETRY");
         return {{{0, choices.at(i), first.layer}}, false};
+    }
+    if (name == "modify.trim") {
+        if (auto poly = std::get_if<Polyline>(&first.shape))
+            return trimPath(first, *poly, second.shape, args);
     }
     if (name == "modify.trim" && std::holds_alternative<Circle>(first.shape)) {
         require(args.contains("pick"), "pick", "MISSING_ARGUMENT");

@@ -769,6 +769,18 @@ static Obj buildCommands() {
          {{"index", Obj{{"type", "integer"}, {"minimum", 0}, {"maximum", 255}}}, {"position", p}},
          {{"index", 0}, {"position", Arr{5, 10}}});
     Obj index{{"type", "integer"}, {"minimum", 0}, {"maximum", 255}};
+    edit("modify.stretch", "Stretch selected grips",
+         "Move unique zero-based grip indices together by delta in mm. Use line endpoints, point, "
+         "rectangle min/max, circle center/rim, polyline vertices or spline controls. Bulges keep "
+         "their sweep.",
+         {{"indices", arrayOf(index, 1, 256)}, {"delta", p}},
+         {{"indices", Arr{1}}, {"delta", Arr{5, 0}}});
+    edit("modify.match", "Match properties",
+         "Copy the layer from other to entity for ByLayer appearance. Choose format for same-kind "
+         "text or dimension formatting without copying content, measurement overrides or links. "
+         "Both does both.",
+         {{"other", target}, {"fields", choice({"layer", "format", "both"})}},
+         {{"other", "e2"}, {"fields", "layer"}});
     edit("modify.bulge", "Edit circular segment",
          "Enter a zero-based segment index and signed tan(sweep/4). Use zero for a straight "
          "segment.",
@@ -829,10 +841,11 @@ static Obj buildCommands() {
           {"targetStart", c},
           {"targetEnd", Arr{0, 50}},
           {"resize", true}});
-    edit("modify.trim", "Trim line",
-         "Trim a line, circular arc or open polyline from the chosen end to the nearest line or "
-         "circular boundary on its end segment. On a circle, supply pick inside the sector to "
-         "discard. The firstEnd setting is ignored for circles.",
+    edit("modify.trim", "Trim to boundary",
+         "Trim a line, arc or simple open polyline from firstEnd to the first crossing. For "
+         "circles pick inside the sector to discard. For a simple polyline, pick on the portion to "
+         "discard between crossings, away from cuts. Closed paths require pick. An interior cut "
+         "can leave two paths. With pick on a polyline or circle firstEnd is ignored.",
          {{"other", target}, {"firstEnd", endpoint}}, {{"other", "e2"}, {"firstEnd", "end"}});
     options("modify.trim", {{"pick", p}});
     edit("modify.extend", "Extend line",

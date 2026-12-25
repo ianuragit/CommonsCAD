@@ -8678,6 +8678,117 @@
       "units": "mm",
       "version": 1
     },
+    "modify.match": {
+      "effect": "Copy the layer from other to entity for ByLayer appearance. Choose format for same-kind text or dimension formatting without copying content, measurement overrides or links. Both does both.",
+      "errors": [
+        "INVALID_ARGUMENT",
+        "MISSING_ARGUMENT",
+        "DEGENERATE_GEOMETRY",
+        "STALE_REVISION",
+        "PERMISSION_DENIED",
+        "LOCKED_LAYER",
+        "UNSUPPORTED_ENTITY",
+        "RESOURCE_LIMIT",
+        "CONSTRAINT_CONFLICT"
+      ],
+      "example": {
+        "args": {
+          "entity": "e1",
+          "fields": "layer",
+          "other": "e2"
+        },
+        "command": "modify.match"
+      },
+      "fixture": "draw.line",
+      "form": "Match properties",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entity": {
+            "oneOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "fields": {
+            "enum": [
+              "layer",
+              "format",
+              "both"
+            ],
+            "type": "string"
+          },
+          "other": {
+            "oneOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entity",
+          "fields",
+          "other"
+        ],
+        "type": "object"
+      },
+      "instructions": "Copy the layer from other to entity for ByLayer appearance. Choose format for same-kind text or dimension formatting without copying content, measurement overrides or links. Both does both.",
+      "name": "modify.match",
+      "native": false,
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entityId": {
+            "maxLength": 96,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityId"
+        ],
+        "type": "object"
+      },
+      "permission": "edit",
+      "preconditions": "Use an unlocked entity ID or earlier batch reference. Example assumes draw.line e1.",
+      "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+      "units": "mm",
+      "version": 1
+    },
     "modify.mirror": {
       "effect": "Reflect in the infinite axis through two distinct points. Keep original creates a copy.",
       "errors": [
@@ -9694,6 +9805,111 @@
       "units": "mm",
       "version": 1
     },
+    "modify.stretch": {
+      "effect": "Move unique zero-based grip indices together by delta in mm. Use line endpoints, point, rectangle min/max, circle center/rim, polyline vertices or spline controls. Bulges keep their sweep.",
+      "errors": [
+        "INVALID_ARGUMENT",
+        "MISSING_ARGUMENT",
+        "DEGENERATE_GEOMETRY",
+        "STALE_REVISION",
+        "PERMISSION_DENIED",
+        "LOCKED_LAYER",
+        "UNSUPPORTED_ENTITY",
+        "RESOURCE_LIMIT",
+        "CONSTRAINT_CONFLICT"
+      ],
+      "example": {
+        "args": {
+          "delta": [
+            5,
+            0
+          ],
+          "entity": "e1",
+          "indices": [
+            1
+          ]
+        },
+        "command": "modify.stretch"
+      },
+      "fixture": "draw.line",
+      "form": "Stretch selected grips",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "delta": {
+            "items": {
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "entity": {
+            "oneOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "indices": {
+            "items": {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "maxItems": 256,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "delta",
+          "entity",
+          "indices"
+        ],
+        "type": "object"
+      },
+      "instructions": "Move unique zero-based grip indices together by delta in mm. Use line endpoints, point, rectangle min/max, circle center/rim, polyline vertices or spline controls. Bulges keep their sweep.",
+      "name": "modify.stretch",
+      "native": false,
+      "outputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "entityId": {
+            "maxLength": 96,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "entityId"
+        ],
+        "type": "object"
+      },
+      "permission": "edit",
+      "preconditions": "Use an unlocked entity ID or earlier batch reference. Example assumes draw.line e1.",
+      "recovery": "Read cadapp://errors/{code}; verify with cad_query entities.",
+      "units": "mm",
+      "version": 1
+    },
     "modify.tangentFillet": {
       "effect": "Create a minor tangent arc between two segments, arcs or circles. Query fillets with both IDs and radius, then choose a zero-based solution. Source geometry remains.",
       "errors": [
@@ -9893,7 +10109,7 @@
       "version": 1
     },
     "modify.trim": {
-      "effect": "Trim a line, circular arc or open polyline from the chosen end to the nearest line or circular boundary on its end segment. On a circle, supply pick inside the sector to discard. The firstEnd setting is ignored for circles.",
+      "effect": "Trim a line, arc or simple open polyline from firstEnd to the first crossing. For circles pick inside the sector to discard. For a simple polyline, pick on the portion to discard between crossings, away from cuts. Closed paths require pick. An interior cut can leave two paths. With pick on a polyline or circle firstEnd is ignored.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -9914,7 +10130,7 @@
         "command": "modify.trim"
       },
       "fixture": "draw.line",
-      "form": "Trim line",
+      "form": "Trim to boundary",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -9989,7 +10205,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Trim a line, circular arc or open polyline from the chosen end to the nearest line or circular boundary on its end segment. On a circle, supply pick inside the sector to discard. The firstEnd setting is ignored for circles.",
+      "instructions": "Trim a line, arc or simple open polyline from firstEnd to the first crossing. For circles pick inside the sector to discard. For a simple polyline, pick on the portion to discard between crossings, away from cuts. Closed paths require pick. An interior cut can leave two paths. With pick on a polyline or circle firstEnd is ignored.",
       "name": "modify.trim",
       "native": false,
       "outputSchema": {

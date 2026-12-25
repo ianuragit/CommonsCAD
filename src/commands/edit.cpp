@@ -51,7 +51,34 @@ EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layer
         result.copies.push_back({0, std::move(next), entity.layer});
     };
     auto center = point(args["center"]);
-    if (name == "modify.align") {
+    if (name == "modify.stretch") {
+        auto points = grips(shape);
+        require(!points.empty(), "entity", "UNSUPPORTED_ENTITY");
+        auto delta = point(args["delta"]);
+        require(delta.norm() > 1e-8, "delta", "DEGENERATE_GEOMETRY");
+        std::vector<bool> selected(points.size());
+        for (auto v : args["indices"].toArray()) {
+            size_t i = v.toInt();
+            require(i < points.size() && !selected[i], "indices");
+            selected[i] = true;
+            points[i] = points[i] + delta;
+        }
+        if (line)
+            *line = {points[0], points[1]};
+        if (node)
+            node->position = points[0];
+        if (poly)
+            poly->vertices = points;
+        if (spline)
+            spline->controls = points;
+        if (rect)
+            *rect = {points[0], points[1]};
+        if (circle) {
+            circle->center = points[0];
+            if (selected[1] && !selected[0])
+                circle->radius = (points[1] - points[0]).norm();
+        }
+    } else if (name == "modify.align") {
         auto p = point(args["sourceStart"]), q = point(args["targetStart"]);
         auto u = point(args["sourceEnd"]) - p, v = point(args["targetEnd"]) - q;
         require(u.norm() > tolerance(p) && v.norm() > tolerance(q), "reference",

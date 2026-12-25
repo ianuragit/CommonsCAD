@@ -81,6 +81,7 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.join | Tools > Join to new polyline | cad_execute | cad_execute | edit | modify.join |
 | modify.layer | Tools > Change layer | cad_execute | cad_execute | edit | draw.line |
 | modify.length | Tools > Set length | cad_execute | cad_execute | edit | draw.line |
+| modify.match | Tools > Match properties | cad_execute | cad_execute | edit | corner |
 | modify.mirror | Tools > Mirror | cad_execute | cad_execute | edit | draw.line |
 | modify.move | Move selected | cad_execute | cad_execute | edit | draw.line |
 | modify.offset | Tools > Offset | cad_execute | cad_execute | edit | draw.line |
@@ -92,9 +93,10 @@ Each command is available through Ctrl+K using its ID. The desktop column lists 
 | modify.rotate | Tools > Rotate | cad_execute | cad_execute | edit | draw.line |
 | modify.scale | Tools > Scale | cad_execute | cad_execute | edit | draw.line |
 | modify.split | Tools > Split | cad_execute | cad_execute | edit | draw.line |
+| modify.stretch | Tools > Stretch selected grips | cad_execute | cad_execute | edit | draw.line |
 | modify.tangentFillet | Tools > Tangent fillet | cad_execute | cad_execute | edit | corner |
 | modify.text | Tools > Edit text | cad_execute | cad_execute | edit | draw.text |
-| modify.trim | Tools > Trim line | cad_execute | cad_execute | edit | modify.trim |
+| modify.trim | Tools > Trim to boundary | cad_execute | cad_execute | edit | modify.trim |
 | modify.vertex | Tools > Edit vertex | cad_execute | cad_execute | edit | draw.line |
 | parameter.define | Tools > Named parameter | cad_execute | cad_execute | edit | blank |
 | style.define | Tools > Save annotation style | cad_execute | cad_execute | edit | blank |
