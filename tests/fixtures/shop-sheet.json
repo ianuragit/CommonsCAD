@@ -1,0 +1,328 @@
+{
+  "api": 1,
+  "doc": "d1",
+  "baseRev": 0,
+  "mode": "commit",
+  "requestId": "shop",
+  "commands": [
+    {
+      "command": "layer.set",
+      "args": {
+        "name": "Notes",
+        "visible": true,
+        "locked": false
+      }
+    },
+    {
+      "command": "draw.polyline",
+      "args": {
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ],
+          [
+            100,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            80
+          ],
+          [
+            0,
+            80
+          ]
+        ],
+        "bulges": [],
+        "closed": true
+      },
+      "as": "outline"
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          10,
+          70
+        ],
+        "radius": 4
+      },
+      "as": "bore"
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          90,
+          10
+        ],
+        "radius": 4
+      },
+      "as": "follower"
+    },
+    {
+      "command": "parameter.define",
+      "args": {
+        "name": "Bore",
+        "expression": "8 mm"
+      }
+    },
+    {
+      "command": "constraint.bind",
+      "args": {
+        "entity": {
+          "ref": "bore.entityId"
+        },
+        "kind": "diameter",
+        "expression": "Bore",
+        "action": "set"
+      }
+    },
+    {
+      "command": "constraint.link",
+      "args": {
+        "entity": {
+          "ref": "follower.entityId"
+        },
+        "other": {
+          "ref": "bore.entityId"
+        },
+        "kind": "equal",
+        "action": "set"
+      }
+    },
+    {
+      "command": "draw.hatch",
+      "args": {
+        "entity": {
+          "ref": "outline.entityId"
+        },
+        "holes": [
+          {
+            "ref": "bore.entityId"
+          },
+          {
+            "ref": "follower.entityId"
+          }
+        ],
+        "pattern": "section",
+        "angle": 0.7853981633974483,
+        "spacing": 4,
+        "origin": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "command": "draw.centerMark",
+      "args": {
+        "entity": {
+          "ref": "bore.entityId"
+        }
+      }
+    },
+    {
+      "command": "draw.centerMark",
+      "args": {
+        "entity": {
+          "ref": "follower.entityId"
+        }
+      }
+    },
+    {
+      "command": "draw.holeCallout",
+      "args": {
+        "entity": {
+          "ref": "bore.entityId"
+        },
+        "position": [
+          27,
+          76
+        ],
+        "style": {
+          "precision": 1,
+          "prefix": "2 \u00d7 ",
+          "plus": 0.05,
+          "minus": 0.05
+        }
+      }
+    },
+    {
+      "command": "draw.text",
+      "args": {
+        "text": "BRACKET   /   01",
+        "position": [
+          45,
+          49
+        ],
+        "height": 4,
+        "layer": "Notes"
+      }
+    },
+    {
+      "command": "block.define",
+      "args": {
+        "name": "Section",
+        "base": [
+          0,
+          0
+        ],
+        "members": [
+          {
+            "type": "circle",
+            "center": [
+              0,
+              0
+            ],
+            "radius": 4
+          },
+          {
+            "type": "circle",
+            "center": [
+              0,
+              0
+            ],
+            "radius": 1.3
+          },
+          {
+            "type": "line",
+            "start": [
+              -5.5,
+              0
+            ],
+            "end": [
+              5.5,
+              0
+            ]
+          },
+          {
+            "type": "line",
+            "start": [
+              0,
+              -5.5
+            ],
+            "end": [
+              0,
+              5.5
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "command": "draw.block",
+      "args": {
+        "name": "Section",
+        "angle": 0,
+        "position": [
+          36,
+          50
+        ],
+        "scale": 1,
+        "layer": "Notes"
+      }
+    },
+    {
+      "command": "draw.bezier",
+      "args": {
+        "controls": [
+          [
+            30,
+            42
+          ],
+          [
+            50,
+            42
+          ],
+          [
+            45,
+            39
+          ],
+          [
+            65,
+            39
+          ]
+        ],
+        "layer": "Notes"
+      }
+    },
+    {
+      "command": "layout.define",
+      "args": {
+        "name": "Bracket",
+        "paper": [
+          297,
+          210
+        ],
+        "title": "Bracket   |   2:1   |   mm",
+        "margin": 10,
+        "border": true,
+        "mono": true,
+        "views": [
+          {
+            "corner": [
+              12,
+              12
+            ],
+            "size": [
+              273,
+              176
+            ],
+            "center": [
+              50,
+              40
+            ],
+            "scale": 2,
+            "locked": true,
+            "hidden": []
+          }
+        ]
+      }
+    },
+    {
+      "command": "layout.define",
+      "args": {
+        "name": "Bore detail",
+        "paper": [
+          297,
+          210
+        ],
+        "title": "Bore detail   |   4:1   |   mm",
+        "margin": 10,
+        "border": true,
+        "mono": true,
+        "views": [
+          {
+            "corner": [
+              12,
+              12
+            ],
+            "size": [
+              273,
+              176
+            ],
+            "center": [
+              26,
+              70
+            ],
+            "scale": 4,
+            "locked": true,
+            "hidden": [
+              "Notes"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

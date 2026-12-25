@@ -1,0 +1,6 @@
+/build/
+/stage/
+/dist/
+*.user
+/packaging/windows/remove-files.nsh
+/tests/benchmarks/node_modules/

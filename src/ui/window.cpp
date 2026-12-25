@@ -1,0 +1,1064 @@
+#include "window.h"
+#include "automation/bridge.h"
+#include "commands/clipboard.h"
+#include "io/export.h"
+#include "io/native.h"
+#include "palette.h"
+#include "render/canvas.h"
+#include <QPrintDialog>
+#include <QPrintPreviewWidget>
+#include <QPrinter>
+#include <QtWidgets>
+namespace cad {
+bool Window::discard() {
+    return !service.model().dirty() ||
+           QMessageBox::question(this, tr("Unsaved drawing"), tr("Discard unsaved changes?"),
+                                 QMessageBox::Discard | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) == QMessageBox::Discard;
+}
+void Window::closeEvent(QCloseEvent *e) {
+    if (!discard())
+        e->ignore();
+    else
+        recovery.clear();
+}
+Window::Window(bool enableRecovery)
+    : recovery(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) +
+               "/recovery") {
+    setWindowTitle(tr("CommonsCAD — Model [*]"));
+    resize(1320, 820);
+    setStyleSheet(R"(
+        QToolBar#draft { padding: 4px; spacing: 2px; border-bottom: 1px solid palette(mid); }
+        QToolBar#draft QToolButton { padding: 5px 7px; }
+        QDockWidget::title { padding: 6px; background: palette(alternate-base); }
+        QDockWidget QPushButton { padding: 4px 6px; }
+        QDockWidget QLineEdit, QDockWidget QComboBox { padding: 4px; }
+        QListWidget::item { padding: 4px; }
+        QLineEdit#command\.input { padding: 7px; }
+        QLabel[heading="true"] { font-weight: bold; padding: 5px 0px 2px; }
+        QStatusBar { padding: 2px; }
+        )");
+    auto canvas = new Canvas(service);
+    auto area = new QWidget;
+    auto column = new QVBoxLayout(area);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->addWidget(canvas, 1);
+    auto line = new QLineEdit;
+    line->setObjectName("command.input");
+    line->setAccessibleName(tr("Command or numeric input"));
+    line->setPlaceholderText(
+        tr("P Point   L Line   A Arc   C Circle   REC Rectangle   Esc Cancel"));
+    column->addWidget(line);
+    setCentralWidget(area);
+    auto bar = addToolBar(tr("Drafting"));
+    bar->setObjectName("draft");
+    auto file = menuBar()->addMenu(tr("&File"));
+    auto edit = menuBar()->addMenu(tr("&Edit"));
+    auto draw = menuBar()->addMenu(tr("&Draw"));
+    auto help = menuBar()->addMenu(tr("&Help"));
+    auto dock = new QDockWidget(tr("Automation && integration"), this);
+    dock->setObjectName("automation");
+    addDockWidget(Qt::RightDockWidgetArea, dock);
+    auto panel = new QWidget;
+    auto scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(panel);
+    dock->setWidget(scroll);
+    auto layout = new QVBoxLayout(panel);
+    auto heading = [](QBoxLayout *where, QString title) {
+        auto label = new QLabel(title);
+        label->setProperty("heading", true);
+        where->addWidget(label);
+    };
+    heading(layout, tr("Current tool"));
+    auto state = new QLabel;
+    state->setWordWrap(true);
+    state->setObjectName("tool.state");
+    state->setTextFormat(Qt::PlainText);
+    layout->addWidget(state);
+    auto card = new QTextBrowser;
+    card->setMinimumSize(300, 140);
+    card->setObjectName("automation.instructions");
+    card->setAccessibleName(tr("Operating instructions"));
+    card->document()->setDocumentMargin(10);
+    layout->addWidget(card, 1);
+    auto controls = new QGridLayout;
+    controls->setSpacing(5);
+    layout->addLayout(controls);
+    auto action = [&](QMenu *menu, QString id, QString title, QKeySequence key, auto callback) {
+        auto a = menu->addAction(title);
+        a->setObjectName(id);
+        a->setShortcut(key);
+        bar->addAction(a);
+        auto w = bar->widgetForAction(a);
+        w->setObjectName(id);
+        w->setAccessibleName(title);
+        connect(a, &QAction::triggered, this, callback);
+        return a;
+    };
+    auto button = [&](QString id, QString title, auto callback) {
+        auto b = new QPushButton(title);
+        b->setObjectName(id);
+        b->setAccessibleName(title);
+        if (id.startsWith("connection."))
+            layout->addWidget(b);
+        else {
+            int i = controls->count();
+            controls->addWidget(b, i / 2, i % 2);
+        }
+        connect(b, &QPushButton::clicked, this, callback);
+        return b;
+    };
+    auto listDock = new QDockWidget(tr("Entities"), this);
+    listDock->setObjectName("entities");
+    addDockWidget(Qt::LeftDockWidgetArea, listDock);
+    auto inspector = new QWidget;
+    listDock->setWidget(inspector);
+    auto rows = new QVBoxLayout(inspector);
+    heading(rows, tr("Active layer"));
+    auto layers = new QComboBox;
+    layers->setObjectName("layer.active");
+    layers->setAccessibleName(tr("Current drawing layer"));
+    rows->addWidget(layers);
+    auto visible = new QCheckBox(tr("Visible"));
+    visible->setObjectName("layer.visible");
+    auto options = new QHBoxLayout;
+    rows->addLayout(options);
+    options->addWidget(visible);
+    auto locked = new QCheckBox(tr("Locked"));
+    locked->setObjectName("layer.locked");
+    options->addWidget(locked);
+    auto flags = [=, this] {
+        auto found = service.model().layers().find(layers->currentText().toStdString());
+        if (found == service.model().layers().end())
+            return;
+        visible->setChecked(found->second.visible);
+        locked->setChecked(found->second.locked);
+    };
+    connect(layers, &QComboBox::currentTextChanged, this, flags);
+    auto addLayer = new QPushButton(tr("New layer"));
+    addLayer->setObjectName("layer.set");
+    rows->addWidget(addLayer);
+    auto move = new QPushButton(tr("Move selected"));
+    move->setObjectName("modify.move");
+    rows->addWidget(move);
+    heading(rows, tr("Selection"));
+    auto search = new QLineEdit;
+    search->setObjectName("entities.filter");
+    search->setPlaceholderText(tr("Filter by ID or type"));
+    search->setAccessibleName(tr("Filter entities"));
+    rows->addWidget(search);
+    auto counter = new QLabel;
+    counter->setObjectName("entities.count");
+    counter->setWordWrap(true);
+    rows->addWidget(counter);
+    auto list = new QListWidget;
+    list->setObjectName("entities.list");
+    list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    list->setAccessibleName(tr("Drawing entities"));
+    list->setAlternatingRowColors(true);
+    rows->addWidget(list);
+    heading(rows, tr("Properties · mm"));
+    auto props = new QPlainTextEdit;
+    props->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    props->setReadOnly(true);
+    props->setObjectName("properties");
+    props->setAccessibleName(tr("Exact geometry in millimetres"));
+    props->setMaximumHeight(180);
+    rows->addWidget(props);
+    auto bridge = new Bridge(service, this);
+    auto refresh = [=, this] {
+        auto active = layers->currentText();
+        QSignalBlocker block(layers);
+        layers->clear();
+        for (const auto &name : service.model().drafting().order)
+            layers->addItem(QString::fromStdString(name));
+        layers->setCurrentText(active);
+        flags();
+        auto current = canvas->state();
+        auto text = tr("%1 | Step %2 | mm | %3 | Esc cancels")
+                        .arg(current["tool"].toString())
+                        .arg(current["step"].toInt())
+                        .arg(current["next"].toString());
+        text += tr(" | UCS %1").arg(current["ucs"].toString());
+        if (!service.model().drafting().isolate.empty())
+            text += tr(" | Isolated %1")
+                        .arg(QString::fromStdString(service.model().drafting().isolate));
+        if (!lastError.empty())
+            text += "\n" + lastError["code"].toString() + " — " + lastError["remedy"].toString();
+        if (!canvas->overrideMode.isEmpty())
+            text += tr(" | Next snap %1").arg(canvas->overrideMode);
+        state->setText(text);
+        line->setAccessibleDescription(text);
+        canvas->setToolTip(text);
+        statusBar()->showMessage(text.section('\n', 0, 0));
+        setWindowModified(service.model().dirty());
+        canvas->setAccessibleDescription(tr("%1 entities. %2. Selected %3")
+                                             .arg(service.model().entities().size())
+                                             .arg(text, QString::number(canvas->selection.size())));
+        QSignalBlocker blocker(list);
+        list->clear();
+        props->clear();
+        QSet<QString> valid;
+        QString layerSummary, typeSummary;
+        auto filter = search->text().trimmed();
+        bool exact = false;
+        int number = filter.mid(1).toInt(&exact);
+        exact = exact && filter.toLower() == identifier(number);
+        int matches = 0;
+        constexpr int maxRows = 200;
+        for (auto &e : service.model().entities()) {
+            if (!service.model().visible(e))
+                continue;
+            auto id = identifier(e.id);
+            auto label = id + "  " + kind(e.shape) + "  " + QString::fromStdString(e.layer);
+            if (canvas->selection.contains(id)) {
+                auto group = QString::fromStdString(e.layer);
+                if (valid.isEmpty()) {
+                    layerSummary = group;
+                    typeSummary = kind(e.shape);
+                    props->setPlainText(QJsonDocument(describe(e)).toJson());
+                } else {
+                    if (layerSummary != group)
+                        layerSummary = tr("Mixed");
+                    if (typeSummary != kind(e.shape))
+                        typeSummary = tr("Mixed");
+                }
+                valid.insert(id);
+            }
+            auto &appearance = service.model().layers().at(e.layer);
+            auto searchable =
+                label + " " + QString::fromStdString(appearance.color + " " + appearance.pattern);
+            if (exact ? number != e.id : !searchable.contains(filter, Qt::CaseInsensitive))
+                continue;
+            if (++matches > maxRows)
+                continue;
+            auto item = new QListWidgetItem(label, list);
+            item->setData(Qt::UserRole, id);
+            if (valid.contains(id)) {
+                if (!list->currentItem())
+                    list->setCurrentItem(item, QItemSelectionModel::NoUpdate);
+                item->setSelected(true);
+            }
+        }
+        counter->setText(
+            matches > maxRows
+                ? tr("First %1 of %2. Filter by ID, layer or type.").arg(maxRows).arg(matches)
+                : tr("%1 matching · %2 selected").arg(matches).arg(valid.size()));
+        list->setAccessibleDescription(counter->text());
+        canvas->selection = valid;
+        if (valid.size() > 1)
+            props->setPlainText(tr("%1 selected\nLayer %2\nType %3")
+                                    .arg(valid.size())
+                                    .arg(layerSummary, typeSummary));
+        auto snapshot = canvas->state();
+        snapshot["layer"] = layers->currentText();
+        if (!lastError.empty())
+            snapshot["error"] = lastError;
+        if (canvas->pointer)
+            canvas->pointer(snapshot);
+        else
+            service.setUiState(snapshot);
+        move->setEnabled(!valid.isEmpty() && valid.size() <= 256);
+        canvas->update();
+    };
+    auto position = new QLabel;
+    position->setObjectName("view.coordinates");
+    position->setAccessibleName(tr("Local coordinates and zoom"));
+    statusBar()->addPermanentWidget(position);
+    canvas->pointer = [=, this](Obj current) {
+        auto local = service.model().drafting().frame().local(point(current.value("cursor")));
+        auto candidate = current.value("candidate").toObject().value("kind").toString();
+        position->setText(tr("%1  X %2  Y %3 mm  ·  %4 px/mm")
+                              .arg(candidate)
+                              .arg(local.x, 0, 'f', 3)
+                              .arg(local.y, 0, 'f', 3)
+                              .arg(current.value("pixelsPerMm").toDouble(), 0, 'g', 4));
+        current["layer"] = layers->currentText();
+        if (!lastError.empty())
+            current["error"] = lastError;
+        service.setUiState(current);
+    };
+    auto view = menuBar()->addMenu(tr("&View"));
+    auto zoom = view->addAction(tr("Zoom window"));
+    zoom->setObjectName("view.zoomWindow");
+    zoom->setShortcut(QKeySequence("Ctrl+2"));
+    connect(zoom, &QAction::triggered, canvas, &Canvas::zoomWindow);
+    auto previous = view->addAction(tr("Previous view"));
+    previous->setObjectName("view.previous");
+    previous->setShortcut(QKeySequence("Ctrl+3"));
+    connect(previous, &QAction::triggered, canvas, &Canvas::previousView);
+    auto construction = view->addAction(tr("Show construction geometry"));
+    construction->setObjectName("view.construction");
+    construction->setCheckable(true);
+    construction->setChecked(true);
+    connect(construction, &QAction::toggled, this, [=](bool on) {
+        canvas->construction = on;
+        canvas->begin();
+    });
+    auto measureAction = view->addAction(tr("Measure selected"));
+    measureAction->setObjectName("inspect.measure");
+    connect(measureAction, &QAction::triggered, this, [=, this] {
+        auto ids = canvas->selection.values();
+        ids.sort();
+        if (ids.empty() || ids.size() > 100) {
+            card->setPlainText(tr("Select 1–100 entities to measure."));
+            dock->show();
+            return;
+        }
+        auto reply = service.call(owner, "cad_query",
+                                  {{"api", 1},
+                                   {"doc", service.doc()},
+                                   {"query", "measure"},
+                                   {"ids", Arr::fromStringList(ids)}});
+        card->setPlainText(QJsonDocument(reply).toJson(QJsonDocument::Indented));
+        dock->show();
+    });
+    view->addAction(listDock->toggleViewAction());
+    auto fitSelection = view->addAction(tr("Fit selection"));
+    fitSelection->setObjectName("view.fitSelection");
+    fitSelection->setShortcut(QKeySequence("Ctrl+1"));
+    connect(fitSelection, &QAction::triggered, this, [=] {
+        if (!canvas->selection.empty())
+            canvas->fit(true);
+    });
+    for (bool group : {true, false}) {
+        auto choose = (group ? edit : view)
+                          ->addAction(group ? tr("Select group…") : tr("Recall named view…"));
+        choose->setObjectName(group ? "selection.group" : "view.recall");
+        connect(choose, &QAction::triggered, this, [=, this] {
+            auto &d = service.model().drafting();
+            QStringList keys;
+            if (group) {
+                for (auto &[n, _] : d.groups)
+                    keys.append(QString::fromStdString(n));
+            } else {
+                for (auto &[n, _] : d.cameras)
+                    keys.append(QString::fromStdString(n));
+            }
+            if (keys.empty()) {
+                statusBar()->showMessage(group ? tr("Create a group using Ctrl+K, group.set")
+                                               : tr("Save a view using Ctrl+K, view.define"),
+                                         5000);
+                return;
+            }
+            auto rev = service.model().revision();
+            auto key = QInputDialog::getItem(this, choose->text(), tr("Name"), keys, 0, false);
+            if (key.isEmpty() || rev != service.model().revision())
+                return;
+            if (!group) {
+                canvas->recall(d.cameras.at(key.toStdString()));
+                return;
+            }
+            canvas->begin();
+            for (auto id : d.groups.at(key.toStdString()))
+                canvas->selection.insert(identifier(id));
+            refresh();
+        });
+    }
+    auto byLayer = edit->addAction(tr("Select active layer"));
+    byLayer->setObjectName("selection.layer");
+    connect(byLayer, &QAction::triggered, this, [=, this] {
+        canvas->begin();
+        for (auto &item : service.model().entities())
+            if (service.model().visible(item) && item.layer == layers->currentText().toStdString())
+                canvas->selection.insert(identifier(item.id));
+        refresh();
+    });
+    view->addAction(dock->toggleViewAction());
+    auto inspectShortcut = new QShortcut(QKeySequence("Ctrl+Shift+E"), this);
+    connect(inspectShortcut, &QShortcut::activated, this, [=] {
+        listDock->show();
+        listDock->raise();
+        search->setFocus();
+        search->selectAll();
+    });
+    connect(search, &QLineEdit::returnPressed, this, [=] {
+        if (list->count()) {
+            list->setCurrentRow(0);
+            list->setFocus();
+        }
+    });
+    canvas->changed = refresh;
+    connect(layers, &QComboBox::activated, this, refresh);
+    connect(search, &QLineEdit::textChanged, this, [=] {
+        canvas->selection.clear();
+        refresh();
+    });
+    connect(list, &QListWidget::itemSelectionChanged, this, [=] {
+        canvas->selection.clear();
+        for (auto item : list->selectedItems())
+            canvas->selection.insert(item->data(Qt::UserRole).toString());
+        QTimer::singleShot(0, canvas, refresh);
+    });
+    auto report = [=, this](Obj reply) {
+        lastError = reply["error"].toObject();
+        if (!lastError.empty()) {
+            dock->show();
+            card->setPlainText(compact(lastError));
+        }
+        refresh();
+        return reply["ok"].toBool();
+    };
+    auto send = [=, this](QString name, Obj input) {
+        input["doc"] = service.doc();
+        input["api"] = 1;
+        input["requestId"] = uuid();
+        input["mode"] = "commit";
+        return report(service.call(owner, name, input));
+    };
+    canvas->submit = [=, this](Obj request) {
+        if (request.empty())
+            return report(error({"INVALID_ARGUMENT", "numeric input"}));
+        if (request["command"].toString().startsWith("draw.")) {
+            auto args = request["args"].toObject();
+            args["layer"] = layers->currentText();
+            request["args"] = args;
+        }
+        if (!send("cad_execute", request))
+            return false;
+        request.remove("baseRev");
+        lastCommand = request;
+        return true;
+    };
+    auto clipAction = [&](QString id, QString label, QKeySequence key, auto callback) {
+        auto act = edit->addAction(label);
+        act->setObjectName(id);
+        act->setShortcut(key);
+        act->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+        canvas->addAction(act);
+        list->addAction(act);
+        connect(act, &QAction::triggered, this, callback);
+    };
+    constexpr auto mime = "application/x-commonscad-fragment+json";
+    auto capture = [=, this](bool cut) {
+        auto ids = canvas->selection.values();
+        ids.sort();
+        try {
+            auto chunk = compact(copyFragment(service.model(), Arr::fromStringList(ids)));
+            require(chunk.size() <= 1024 * 1024, "selection", "RESOURCE_LIMIT");
+            if (cut) {
+                Arr steps;
+                for (auto &id : ids)
+                    steps.append(Obj{{"command", "modify.delete"}, {"args", Obj{{"entity", id}}}});
+                if (!send("cad_batch",
+                          {{"commands", steps}, {"baseRev", service.model().revision()}}))
+                    return;
+            }
+            auto data = new QMimeData;
+            data->setData(mime, chunk);
+            QApplication::clipboard()->setMimeData(data);
+            statusBar()->showMessage(tr("Copied %1 entities").arg(ids.size()), 3000);
+        } catch (Failure f) {
+            report(error(f));
+        }
+    };
+    auto paste = [=, this](bool original) {
+        auto data = QApplication::clipboard()->mimeData();
+        auto bytes = data ? data->data(mime) : QByteArray{};
+        if (bytes.isEmpty() || bytes.size() > 1024 * 1024) {
+            report(error({"INVALID_ARGUMENT", "clipboard"}));
+            return;
+        }
+        auto fragment = QJsonDocument::fromJson(bytes).object();
+        auto revision = service.model().revision();
+        Point offset;
+        if (!original) {
+            bool ok = false;
+            auto answer = QInputDialog::getText(this, tr("Paste"), tr("Displacement dx,dy in mm"),
+                                                QLineEdit::Normal, "10,0", &ok);
+            if (!ok)
+                return;
+            auto values = QJsonDocument::fromJson(("[" + answer + "]").toUtf8()).array();
+            if (values.size() != 2 || !values.at(0).isDouble() || !values.at(1).isDouble()) {
+                report(error({"INVALID_ARGUMENT", "delta"}));
+                return;
+            }
+            offset = point(values);
+        }
+        send("cad_execute", {{"command", "edit.paste"},
+                             {"args", Obj{{"fragment", fragment}, {"delta", xy(offset)}}},
+                             {"baseRev", revision}});
+    };
+    clipAction("edit.copy", tr("Copy selection"), QKeySequence::Copy, [=] { capture(false); });
+    clipAction("edit.cut", tr("Cut selection"), QKeySequence::Cut, [=] { capture(true); });
+    clipAction("edit.pasteAt", tr("Paste with displacement…"), QKeySequence::Paste,
+               [=] { paste(false); });
+    clipAction("edit.pasteOriginal", tr("Paste at original coordinates"),
+               QKeySequence("Ctrl+Shift+V"), [=] { paste(true); });
+    auto setLayer = [=](QString name, bool show, bool lock, int revision) {
+        return canvas->submit({{"baseRev", revision},
+                               {"command", "layer.set"},
+                               {"args", Obj{{"name", name}, {"visible", show}, {"locked", lock}}}});
+    };
+    auto changeFlags = [=, this] {
+        setLayer(layers->currentText(), visible->isChecked(), locked->isChecked(),
+                 service.model().revision());
+    };
+    connect(visible, &QCheckBox::clicked, this, changeFlags);
+    connect(locked, &QCheckBox::clicked, this, changeFlags);
+    addLayer->setToolTip(schema("layer.set")["instructions"].toString());
+    connect(addLayer, &QPushButton::clicked, this, [=, this] {
+        int rev = service.model().revision();
+        bool ok = false;
+        auto name = QInputDialog::getText(this, tr("New layer"), tr("Unique name"),
+                                          QLineEdit::Normal, {}, &ok);
+        if (!ok)
+            return;
+        if (service.model().layers().contains(name.toStdString())) {
+            report(error({"INVALID_ARGUMENT", "duplicate layer"}));
+            return;
+        }
+        if (setLayer(name, true, false, rev))
+            layers->setCurrentText(name);
+    });
+    move->setToolTip(schema("modify.move")["instructions"].toString());
+    connect(move, &QPushButton::clicked, this, [=, this] {
+        int rev = service.model().revision();
+        auto targets = canvas->selection.values();
+        targets.sort();
+        bool ok = false;
+        auto text = QInputDialog::getText(this, tr("Move selected"), tr("Enter dx,dy in mm"),
+                                          QLineEdit::Normal, {}, &ok);
+        if (!ok)
+            return;
+        auto parts = text.split(',');
+        bool a = false, b = false;
+        auto x = parts.first().toDouble(&a), y = parts.last().toDouble(&b);
+        if (parts.size() != 2 || !a || !b) {
+            report(error({"INVALID_ARGUMENT", "delta"}));
+            return;
+        }
+        Arr steps;
+        for (auto target : targets)
+            steps.append(Obj{{"command", "modify.move"},
+                             {"args", Obj{{"entity", target}, {"delta", Arr{x, y}}}}});
+        if (send("cad_batch", {{"baseRev", rev}, {"commands", steps}}))
+            lastCommand = {{"commands", steps}};
+    });
+    auto completion = new QCompleter(QStringList{"L", "PL", "C", "A", "P", "REC", "O", "TR", "EX",
+                                                 "M", "CO", "RO", "MI", "DI", "UNDO"},
+                                     line);
+    completion->setCaseSensitivity(Qt::CaseInsensitive);
+    line->setCompleter(completion);
+    struct Entries {
+        QStringList lines;
+        qsizetype at = 0;
+        QString draft, last;
+    };
+    auto entries = std::make_shared<Entries>();
+    for (auto key : {Qt::Key_Up, Qt::Key_Down}) {
+        auto recall = new QShortcut(QKeySequence(key), line);
+        recall->setContext(Qt::WidgetShortcut);
+        connect(recall, &QShortcut::activated, line, [=] {
+            if (entries->at == entries->lines.size())
+                entries->draft = line->text();
+            entries->at = std::clamp<qsizetype>(entries->at + (key == Qt::Key_Up ? -1 : 1), 0,
+                                                entries->lines.size());
+            line->setText(entries->at == entries->lines.size() ? entries->draft
+                                                               : entries->lines.at(entries->at));
+            line->selectAll();
+        });
+    }
+    connect(line, &QLineEdit::returnPressed, this, [=, this] {
+        auto str = line->text().trimmed();
+        if (str.isEmpty() && canvas->state().value("tool") == "select" && !entries->last.isEmpty())
+            str = entries->last;
+        if (!str.isEmpty()) {
+            if (entries->lines.size() == 100)
+                entries->lines.removeFirst();
+            entries->lines.append(str);
+            entries->at = entries->lines.size();
+        }
+        if (QStringList{"P", "L", "C", "REC", "PL", "A"}.contains(str.toUpper()))
+            entries->last = str;
+        line->clear();
+        static const QMap<QString, QString> aliases = {
+            {"O", "modify.offset"},    {"TR", "modify.trim"},   {"EX", "modify.extend"},
+            {"CO", "modify.copy"},     {"RO", "modify.rotate"}, {"MI", "modify.mirror"},
+            {"DI", "inspect.measure"}, {"UNDO", "history.undo"}};
+        auto alias = str.trimmed().toUpper();
+        if (alias == "M") {
+            move->click();
+            return;
+        }
+        if (aliases.contains(alias)) {
+            findChild<QAction *>(aliases[alias])->trigger();
+            return;
+        }
+        canvas->enter(str);
+    });
+    auto cancel = new QShortcut(QKeySequence(Qt::Key_Escape), this);
+    connect(cancel, &QShortcut::activated, this, [=, this] {
+        lastError = {};
+        line->clear();
+        canvas->begin();
+    });
+    auto focus = new QShortcut(QKeySequence("Ctrl+L"), this);
+    connect(focus, &QShortcut::activated, line, [=] { line->setFocus(); });
+    action(file, "file.new", tr("New"), QKeySequence::New, [=, this] {
+        if (!discard())
+            return;
+        bridge->stop();
+        recovery.clear();
+        service = DocumentService{};
+        disk = {};
+        owner = Session{true, true, true};
+        lastError = {};
+        lastCommand = {};
+        canvas->begin();
+        canvas->fit();
+        canvas->clearViewHistory();
+    });
+    action(file, "file.open", tr("Open"), QKeySequence::Open, [=, this] {
+        auto path = QFileDialog::getOpenFileName(this, tr("Open drawing"), {},
+                                                 tr("Drawing (*.cad2d *.dxf *.svg)"));
+        if (path.isEmpty() || !discard())
+            return;
+        auto result = readDrawing(service, path, &disk);
+        if (report(result)) {
+            recovery.clear();
+            owner = Session{true, true, true};
+            if (result.contains("warning"))
+                card->setPlainText(result["warning"].toString());
+            bridge->stop();
+            lastCommand = {};
+            canvas->begin();
+            canvas->fit();
+            canvas->clearViewHistory();
+        }
+    });
+    action(file, "file.saveAs", tr("Save as"), QKeySequence::Save, [=, this] {
+        auto path = QFileDialog::getSaveFileName(this, tr("Save drawing"), "Drawing.cad2d",
+                                                 tr("Drawing (*.cad2d)"));
+        if (path.isEmpty())
+            return;
+        if (!report(saveTracked(service, path, disk)))
+            return;
+        service.saved();
+        recovery.clear();
+        refresh();
+    });
+    if (enableRecovery) {
+        auto timer = new QTimer(this);
+        auto interval = []() {
+            return std::clamp(QSettings().value("recoveryMinutes", 5).toInt(), 1, 60);
+        };
+        timer->start(interval() * 60000);
+        connect(timer, &QTimer::timeout, this, [this] {
+            if (!recovery.checkpoint(service))
+                statusBar()->showMessage(
+                    tr("Recovery snapshot failed. Save the drawing manually."));
+        });
+        auto configure = file->addAction(tr("Recovery interval…"));
+        configure->setObjectName("file.recoveryInterval");
+        connect(configure, &QAction::triggered, this, [=, this] {
+            bool ok = false;
+            auto minutes = QInputDialog::getInt(
+                this, tr("Recovery"), tr("Minutes between snapshots"), interval(), 1, 60, 1, &ok);
+            if (ok) {
+                QSettings().setValue("recoveryMinutes", minutes);
+                timer->start(minutes * 60000);
+            }
+        });
+        QTimer::singleShot(0, this, [=, this] {
+            for (auto &file : recovery.available()) {
+                auto answer = QMessageBox::question(
+                    this, tr("Drawing recovery"),
+                    tr("Recover unsaved drawing from %1? Choose No to keep the snapshot for later.")
+                        .arg(file.lastModified().toString(Qt::ISODate)),
+                    QMessageBox::Yes | QMessageBox::No | QMessageBox::Discard, QMessageBox::No);
+                if (answer == QMessageBox::No)
+                    continue;
+                auto response = recovery.restore(service, file);
+                if (!report(response))
+                    continue;
+                if (answer == QMessageBox::Discard) {
+                    recovery.clear();
+                    service = DocumentService{};
+                    refresh();
+                    continue;
+                }
+                canvas->begin();
+                canvas->fit();
+                refresh();
+                break;
+            }
+        });
+    }
+    auto chooseLayout = [this](bool all) -> std::optional<Arr> {
+        QStringList names;
+        for (auto &[name, _] : service.model().drafting().sheets)
+            names.append(QString::fromStdString(name));
+        if (names.empty())
+            return Arr{};
+        auto options = QStringList{tr("Model extents")};
+        for (auto &key : names)
+            options << tr("Sheet · ") + key;
+        if (all)
+            options << tr("All sheets in name order");
+        bool ok = false;
+        auto selected =
+            QInputDialog::getItem(this, tr("Paper layout"), tr("Source"), options, 0, false, &ok);
+        if (!ok)
+            return std::nullopt;
+        auto i = options.indexOf(selected);
+        if (i <= 0)
+            return Arr{};
+        if (i > names.size())
+            return Arr::fromStringList(names);
+        return Arr{names[i - 1]};
+    };
+    auto print = file->addAction(tr("Print preview…"));
+    print->setObjectName("file.print");
+    print->setShortcut(QKeySequence::Print);
+    connect(print, &QAction::triggered, this, [this, chooseLayout] {
+        auto choice = chooseLayout(false);
+        if (!choice)
+            return;
+        auto &model = service.model();
+        auto rev = model.revision();
+        Sheet sheet{{297, 210}, 10, "FIT TO PAGE • NOT TO SCALE", true, false, {}};
+        if (choice->empty()) {
+            std::optional<Box> extent;
+            for (auto &e : model.entities()) {
+                if (!model.visible(e) || !model.layers().at(e.layer).printable ||
+                    std::holds_alternative<Construction>(e.shape))
+                    continue;
+                auto box = bounds(e.shape);
+                if (!extent)
+                    extent = box;
+                extent->include(box.low);
+                extent->include(box.high);
+            }
+            if (!extent) {
+                QMessageBox::information(this, tr("Print"), tr("No printable geometry."));
+                return;
+            }
+            auto span = extent->high - extent->low;
+            sheet.views.push_back(
+                {{12, 12},
+                 {273, 176},
+                 (extent->low + extent->high) * .5,
+                 std::min(273. / std::max(span.x, 1.), 176. / std::max(span.y, 1.)),
+                 false,
+                 {}});
+        } else
+            sheet = *model.drafting().sheets.at(choice->first().toString().toStdString());
+        QPrinter device(QPrinter::HighResolution);
+        QDialog dialog(this);
+        dialog.setWindowTitle(tr("Print preview"));
+        dialog.setObjectName("print.preview");
+        dialog.resize(900, 650);
+        device.setPageSize(QPageSize(QSizeF(sheet.paper.x, sheet.paper.y), QPageSize::Millimeter,
+                                     "Sheet", QPageSize::ExactMatch));
+        device.setPageMargins(QMarginsF(), QPageLayout::Millimeter);
+        auto column = new QVBoxLayout(&dialog);
+        auto preview = new QPrintPreviewWidget(&device, &dialog);
+        preview->setAccessibleName(tr("Page preview"));
+        column->addWidget(preview);
+        auto warning = new QLabel(tr(
+            "Viewports clip at their edges. Confirm the printable area of the selected printer."));
+        warning->setWordWrap(true);
+        column->addWidget(warning);
+        auto buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+        auto submit = buttons->addButton(tr("&Print…"), QDialogButtonBox::ActionRole);
+        submit->setObjectName("print.submit");
+        column->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        connect(preview, &QPrintPreviewWidget::paintRequested, &dialog, [&](QPrinter *printer) {
+            QPainter painter(printer);
+            if (!painter.isActive())
+                return;
+            double units = printer->resolution() / 25.4;
+            painter.translate((printer->width() - sheet.paper.x * units) / 2,
+                              (printer->height() - sheet.paper.y * units) / 2);
+            paintSheet(painter, model, sheet, units);
+        });
+        connect(submit, &QPushButton::clicked, &dialog, [&] {
+            QPrintDialog setup(&device, &dialog);
+            if (setup.exec() != QDialog::Accepted)
+                return;
+            if (rev != model.revision()) {
+                QMessageBox::warning(&dialog, tr("Drawing changed"),
+                                     tr("Reopen preview before printing."));
+                dialog.reject();
+                return;
+            }
+            auto area = device.pageRect(QPrinter::Millimeter);
+            if (area.width() + .1 < sheet.paper.x - 2 * sheet.margin ||
+                area.height() + .1 < sheet.paper.y - 2 * sheet.margin) {
+                QMessageBox::warning(&dialog, tr("Clipping risk"),
+                                     tr("Printable area is smaller than the sheet inside the "
+                                        "margins. Choose a larger page."));
+                return;
+            }
+            preview->print();
+            dialog.accept();
+        });
+        dialog.exec();
+    });
+    auto exportAction = file->addAction(tr("Export PDF, SVG, PNG or DXF…"));
+    exportAction->setObjectName("file.export");
+    exportAction->setShortcut(QKeySequence("Ctrl+Shift+P"));
+    connect(exportAction, &QAction::triggered, this, [=, this] {
+        int rev = service.model().revision();
+        bool ok = false;
+        auto layouts = chooseLayout(true);
+        if (!layouts)
+            return;
+        ok = !layouts->empty();
+        double scale = ok ? 1
+                          : QInputDialog::getDouble(this, tr("Plot scale"),
+                                                    tr("Paper mm per model mm (1:2 = 0.5)"), 1,
+                                                    .001, 100, 4, &ok);
+        if (!ok)
+            return;
+        auto path = QFileDialog::getSaveFileName(
+            this, tr("Export"), "Drawing.pdf",
+            layouts->empty() ? tr("Drawing (*.pdf *.svg *.png *.dxf)") : tr("Sheets (*.pdf)"));
+        if (path.isEmpty())
+            return;
+        try {
+            require(rev == service.model().revision(), "baseRev", "STALE_REVISION");
+            auto info = plot(service.model(), path, scale, 150, true, false, 2013, *layouts);
+            report({{"ok", true}});
+            card->setPlainText(compact(info));
+        } catch (Failure f) {
+            report(error(f));
+        }
+    });
+    for (bool redo : {false, true}) {
+        action(edit, redo ? "history.redo" : "history.undo", redo ? tr("Redo") : tr("Undo"),
+               redo ? QKeySequence::Redo : QKeySequence::Undo, [=, this] {
+                   if (auto top = service.model().top(redo)) {
+                       canvas->begin();
+                       send("cad_history", {{"action", redo ? "redo" : "undo"},
+                                            {"baseRev", service.model().revision()},
+                                            {"undoId", "u" + QString::number(top->id)}});
+                   }
+               });
+    }
+    auto openPalette = [=, this](QString initial) {
+        auto selected = canvas->selected();
+        auto ids = canvas->selection.values();
+        ids.sort();
+        canvas->begin();
+        Palette dialog(
+            this, selected, layers->currentText(), service.model().revision(),
+            [=, this, &dialog](Obj request) {
+                request["doc"] = service.doc();
+                request["api"] = 1;
+                request["requestId"] = uuid();
+                auto reply = service.call(owner, "cad_execute", request);
+                if (reply["ok"].toBool() && request["mode"] == "preview")
+                    dialog.showPreview(service.model(), owner.preview);
+                if (reply["ok"].toBool() && request["mode"] == "commit")
+                    lastCommand = {{"command", request["command"]}, {"args", request["args"]}};
+                report(reply);
+                return reply;
+            },
+            initial, layerData(service.model().layers()).value(layers->currentText()).toObject(),
+            ids);
+        if (initial == "view.define") {
+            auto current = canvas->state();
+            dialog.findChild<QLineEdit *>("palette.center")
+                ->setText(
+                    QJsonDocument(current["center"].toArray()).toJson(QJsonDocument::Compact));
+            dialog.findChild<QLineEdit *>("palette.pixelsPerMm")
+                ->setText(QString::number(current["pixelsPerMm"].toDouble(), 'g', 17));
+        }
+        dialog.exec();
+        owner.preview.clear();
+        refresh();
+    };
+    action(draw, "palette.open", tr("Commands"), QKeySequence("Ctrl+K"), [=] { openPalette({}); });
+    auto advanced = menuBar()->addMenu(tr("&Tools"));
+    for (auto cmd : commands().keys()) {
+        auto rule = schema(cmd);
+        if (!rule.contains("form"))
+            continue;
+        auto a = advanced->addAction(rule["form"].toString());
+        a->setObjectName(cmd);
+        a->setToolTip(rule["instructions"].toString());
+        connect(a, &QAction::triggered, this, [=] { openPalette(cmd); });
+    }
+    for (auto cmd : commands().keys()) {
+        if (!cmd.startsWith("draw.") || schema(cmd).contains("form"))
+            continue;
+        auto rule = schema(cmd);
+        auto a = action(draw, cmd,
+                        cmd == "draw.point"       ? tr("Point")
+                        : cmd == "draw.arc"       ? tr("Arc")
+                        : cmd == "draw.line"      ? tr("Line")
+                        : cmd == "draw.rectangle" ? tr("Rectangle")
+                                                  : tr("Circle"),
+                        {}, [=, this] {
+                            lastError = {};
+                            canvas->begin(cmd);
+                            line->setFocus();
+                            card->setPlainText(rule["instructions"].toString());
+                        });
+        a->setToolTip(rule["instructions"].toString());
+    }
+    action(draw, "polyline.chain", tr("Polyline"), {}, [=] {
+        canvas->begin("draw.polyline");
+        line->setFocus();
+    });
+    auto modes = menuBar()->addMenu(tr("&Precision"));
+    auto toggle = [&](QString id, QString name, QKeySequence key, bool Canvas::*flag) {
+        auto item = modes->addAction(name);
+        item->setObjectName(id);
+        item->setShortcut(key);
+        item->setCheckable(true);
+        item->setChecked(canvas->*flag);
+        connect(item, &QAction::toggled, this, [=](bool on) {
+            canvas->*flag = on;
+            refresh();
+        });
+    };
+    toggle("snap.grid", tr("Grid snap"), QKeySequence(Qt::Key_F9), &Canvas::gridSnap);
+    toggle("snap.ortho", tr("Ortho"), QKeySequence(Qt::Key_F8), &Canvas::ortho);
+    toggle("snap.polar", tr("Polar tracking 45°"), QKeySequence(Qt::Key_F10), &Canvas::polarTrack);
+    auto overrides = modes->addMenu(tr("Override next pick"));
+    for (auto mode : canvas->modes.keys()) {
+        auto key = mode.toLower().remove(' ');
+        auto option = modes->addAction(mode);
+        option->setObjectName("snap." + key);
+        option->setCheckable(true);
+        option->setChecked(canvas->modes[mode]);
+        connect(option, &QAction::toggled, this, [=](bool on) {
+            canvas->modes[mode] = on;
+            refresh();
+        });
+        auto once = overrides->addAction(mode);
+        once->setObjectName("override." + key);
+        connect(once, &QAction::triggered, this, [=] {
+            canvas->overrideMode = mode;
+            refresh();
+        });
+    }
+    auto cycle = modes->addAction(tr("Cycle snap or overlapping object"));
+    cycle->setObjectName("snap.cycle");
+    cycle->setShortcut(Qt::Key_F6);
+    connect(cycle, &QAction::triggered, canvas, &Canvas::nextSnap);
+    auto aperture = modes->addAction(tr("Pick aperture…"));
+    aperture->setObjectName("snap.aperture");
+    connect(aperture, &QAction::triggered, this, [=, this] {
+        bool ok = false;
+        auto n = QInputDialog::getInt(this, tr("Pick aperture"), tr("Logical pixels"),
+                                      canvas->aperture, 2, 32, 1, &ok);
+        if (ok) {
+            canvas->aperture = n;
+            refresh();
+        }
+    });
+    auto snap =
+        action(draw, "snap.toggle", tr("Snap"), QKeySequence(Qt::Key_F3), [=](bool enabled) {
+            canvas->snap = enabled;
+            refresh();
+            canvas->update();
+        });
+    snap->setCheckable(true);
+    snap->setChecked(true);
+    action(draw, "view.fit", tr("Fit"), QKeySequence("Ctrl+0"), [=] { canvas->fit(); });
+    auto show = [=](QString text) {
+        dock->show();
+        dock->raise();
+        card->setPlainText(text);
+        card->setFocus();
+    };
+    auto copy = [](Obj data) { QApplication::clipboard()->setText(compact(data)); };
+    auto start = [=] { show(guide()); };
+    action(help, "automation.open", tr("Automation && integration"), QKeySequence("Ctrl+Shift+A"),
+           start);
+    action(help, "help.context", tr("What can I do now?"), QKeySequence(Qt::Key_F1),
+           [=] { show(state->text() + "\n" + compact(canvas->state())); });
+    button("guide.start", tr("Quick start"), start);
+    button("guide.copy", tr("Copy guide"), [] { QApplication::clipboard()->setText(guide()); });
+    button("drawing.inspect", tr("Inspect drawing"), [=, this] {
+        show(compact(service.call(owner, "cad_query",
+                                  {{"api", 1}, {"doc", service.doc()}, {"query", "summary"}})));
+    });
+    button("state.copy", tr("Copy tool state"), [=] { copy(canvas->state()); });
+    button("error.explain", tr("Explain last error"), [=, this] {
+        show(lastError.empty() ? tr("No error") : QString::fromUtf8(compact(lastError)));
+    });
+    button("error.copy", tr("Copy error details"), [=, this] { copy(lastError); });
+    button("command.copy", tr("Copy command"), [=, this] {
+        if (lastCommand.empty())
+            show(tr("Draw an entity first."));
+        else {
+            auto data = lastCommand;
+            if (data.value("command") == "draw.text") {
+                auto args = data["args"].toObject();
+                args["text"] = "[redacted]";
+                data["args"] = args;
+            }
+            copy(data);
+        }
+    });
+    button("workflow.show", tr("Example workflow"), [=] {
+        show(tr("Ctrl+L, L, Enter. Enter 0,0 then 30,40. Select the line in Entities to inspect "
+                "its endpoints. Undo with Ctrl+Z outside text fields."));
+    });
+    heading(layout, tr("Local connections"));
+    auto status = new QLabel;
+    status->setObjectName("connection.status");
+    status->setWordWrap(true);
+    layout->addWidget(status);
+    auto badge = new QLabel;
+    statusBar()->addPermanentWidget(badge);
+    button("connection.start", tr("Connect external tools"), [=] { bridge->listen(); });
+    auto config = button("connection.copy", tr("Copy connection configuration"), [=] {
+        auto path = QCoreApplication::applicationDirPath() + "/cadapp-mcp";
+#ifdef Q_OS_WIN
+        path += ".exe";
+#endif
+        copy(
+            {{"mcpServers",
+              Obj{{"commonscad", Obj{{"command", path},
+                                     {"args", Arr{"--stdio", "--attach", bridge->endpoint()}}}}}}});
+    });
+    auto inspect =
+        button("connection.inspect", tr("Approve inspection"), [=] { bridge->approve(false); });
+    auto write = button("connection.edit", tr("Approve inspection and drawing edits"),
+                        [=] { bridge->approve(true); });
+    auto stop = button("connection.stop", tr("Stop automation"), [=] { bridge->stop(); });
+    bridge->status = [=](QString text) {
+        status->setText(text);
+        badge->setText(text.section(" • ", 0, 1).left(48));
+        stop->setEnabled(!bridge->endpoint().isEmpty() || bridge->pending() ||
+                         text != tr("Disconnected"));
+        inspect->setEnabled(bridge->pending());
+        write->setEnabled(bridge->pending());
+        config->setEnabled(!bridge->endpoint().isEmpty());
+    };
+    bridge->edited = refresh;
+    bridge->stop();
+    refresh();
+    card->setPlainText(guide());
+    if (enableRecovery) {
+        QSettings settings;
+        restoreGeometry(settings.value("geometry").toByteArray());
+        restoreState(settings.value("panels").toByteArray());
+        connect(qApp, &QCoreApplication::aboutToQuit, this, [this] {
+            QSettings settings;
+            settings.setValue("geometry", saveGeometry());
+            settings.setValue("panels", saveState());
+        });
+        auto reset = view->addAction(tr("Reset workspace"));
+        reset->setObjectName("view.reset");
+        connect(reset, &QAction::triggered, this, [=, this] {
+            for (auto panel : {listDock, dock}) {
+                panel->setFloating(false);
+                addDockWidget(panel == dock ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea,
+                              panel);
+                panel->show();
+            }
+            bar->show();
+            addToolBar(Qt::TopToolBarArea, bar);
+        });
+    }
+}
+} // namespace cad

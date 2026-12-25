@@ -1,0 +1,954 @@
+#include "automation/service.h"
+#include <catch2/catch_test_macros.hpp>
+using namespace cad;
+TEST_CASE("discovery is available without a drawing grant") {
+    DocumentService d;
+    Session s;
+    CHECK(d.call(s, "cad_session", {}).value("data").toObject()["inspect"] == false);
+    CHECK(d.call(s, "cad_guide", {}).value("data").toObject()["instructions"] == guide());
+    CHECK(d.call(s, "cad_session", {{"edit", true}}).value("error").toObject()["code"] ==
+          "INVALID_ARGUMENT");
+    CHECK(d.call(s, "cad_describe", {{"command", "shell"}}).value("error").toObject()["code"] ==
+          "UNKNOWN_COMMAND");
+}
+
+TEST_CASE("edits are atomic, scoped, revision checked and idempotent") {
+    DocumentService d;
+    Session a{true, true}, b{true, false};
+    auto line = schema("draw.line").value("example").toObject();
+    auto circle = schema("draw.circle").value("example").toObject();
+    Obj batch{{"api", 1},         {"doc", "d1"},
+              {"baseRev", 0},     {"requestId", "first"},
+              {"mode", "commit"}, {"commands", Arr{line, circle}}};
+    auto execute = [&](Obj request) { return d.call(a, "cad_batch", request); };
+    CHECK_FALSE(d.call(b, "cad_batch", batch)["ok"].toBool());
+    auto invalid = circle;
+    invalid["args"] = Obj{{"center", Arr{0, 1}}, {"radius", 0}};
+    auto broken = batch;
+    broken["commands"] = Arr{line, invalid, line};
+    auto failure = execute(broken).value("error").toObject();
+    CHECK(failure["step"] == 1);
+    CHECK(failure["code"] == "DEGENERATE_GEOMETRY");
+    CHECK(d.model().entities().empty());
+    auto preview = batch;
+    preview["mode"] = "preview";
+    CHECK(execute(preview)["rev"] == 0);
+    CHECK(d.model().nextId() == 1);
+    auto committed = execute(batch);
+    REQUIRE(committed["rev"] == 1);
+    CHECK(execute(batch) == committed);
+    CHECK(execute(broken).value("error").toObject()["code"] == "REQUEST_ID_CONFLICT");
+    batch["requestId"] = "second";
+    CHECK(execute(batch).value("error").toObject()["code"] == "STALE_REVISION");
+    Obj query{{"api", 1}, {"doc", "d1"}, {"query", "measure"}};
+    auto items = d.call(b, "cad_query", query).value("data").toObject()["items"].toArray();
+    REQUIRE(items.size() == 2);
+    CHECK(items.at(0).toObject()["lengthMm"] == 50);
+    CHECK(std::abs(items.at(1).toObject()["areaMm2"].toDouble() - 78.53981633974483) < 1e-10);
+    d.saved();
+    Obj undo{{"api", 1},         {"doc", "d1"},    {"baseRev", 1},    {"requestId", "undo"},
+             {"action", "undo"}, {"undoId", "u1"}, {"mode", "commit"}};
+    b.edit = true;
+    CHECK_FALSE(d.call(b, "cad_history", undo)["ok"].toBool());
+    CHECK(d.call(a, "cad_history", undo)["rev"] == 2);
+    CHECK(d.model().dirty());
+    CHECK(d.model().entities().empty());
+    undo["action"] = "redo";
+    undo["baseRev"] = 2;
+    undo["requestId"] = "redo";
+    CHECK(d.call(a, "cad_history", undo)["rev"] == 3);
+    CHECK_FALSE(d.model().dirty());
+    CHECK(d.model().entities().back().id == 2);
+    query["query"] = "changes";
+    query["since"] = 1;
+    CHECK(d.call(b, "cad_query", query).value("data").toObject()["changes"].toArray().size() == 2);
+    b.revoke();
+    CHECK_FALSE(d.call(b, "cad_query", query)["ok"].toBool());
+    auto file = d.native();
+    DocumentService reopened;
+    REQUIRE(reopened.load(file)["ok"].toBool());
+    CHECK(reopened.native() == file);
+    file["extra"] = true;
+    CHECK_FALSE(reopened.load(file)["ok"].toBool());
+    CHECK(reopened.native() == d.native());
+}
+TEST_CASE("analytical geometry and limits") {
+    Line line{{0, 0}, {3, 4}};
+    CHECK(line.length() == 5);
+    CHECK(line.distance({6, 8}) == 5);
+    Circle circle{{2, 3}, 2};
+    CHECK(circle.distance({2, 4}) == 1);
+    CHECK_FALSE((Line{{1, 1}, {1, 1.00000000001}}.valid()));
+    CHECK_FALSE((Circle{{1e9, 0}, 1}.valid()));
+}
+TEST_CASE("closed rectangle measurements and feature snaps") {
+    auto r = construct("draw.rectangle", {{"min", Arr{0, 0}}, {"max", Arr{100, 50}}});
+    auto rect = std::get<Rectangle>(r);
+    CHECK(rect.area() == 5000);
+    CHECK(rect.length() == 300);
+    CHECK(rect.distance({50, 25}) == 25);
+    CHECK(features(r).back().x == 50);
+    CHECK(features(r).back().y == 25);
+    CHECK_THROWS_AS(construct("draw.rectangle", {{"min", Arr{0, 0}}, {"max", Arr{0, 50}}}),
+                    Failure);
+}
+TEST_CASE("all registered tools support validation, rollback, replay and serialization") {
+    for (auto name : commands().keys()) {
+        CAPTURE(name);
+        if (schema(name).contains("fixture"))
+            continue;
+        DocumentService d;
+        Session s{true, true};
+        auto example = schema(name).value("example").toObject();
+        Obj input{{"api", 1},         {"doc", "d1"},     {"mode", "preview"},      {"baseRev", 0},
+                  {"requestId", "a"}, {"command", name}, {"args", example["args"]}};
+        REQUIRE(d.call(s, "cad_execute", input)["ok"].toBool());
+        CHECK(d.model().entities().empty());
+        input["mode"] = "commit";
+        auto bad = input;
+        bad["args"] = Obj{};
+        CHECK_FALSE(d.call(s, "cad_execute", bad)["ok"].toBool());
+        REQUIRE(d.call(s, "cad_execute", input)["ok"].toBool());
+        auto original = d.native();
+        Obj history{{"api", 1},         {"doc", "d1"},      {"mode", "commit"}, {"baseRev", 1},
+                    {"requestId", "b"}, {"action", "undo"}, {"undoId", "u1"}};
+        REQUIRE(d.call(s, "cad_history", history)["ok"].toBool());
+        CHECK(d.model().entities().empty());
+        history["baseRev"] = 2;
+        history["requestId"] = "c";
+        history["action"] = "redo";
+        REQUIRE(d.call(s, "cad_history", history)["ok"].toBool());
+        CHECK(d.native() == original);
+        REQUIRE(d.load(original)["ok"].toBool());
+        CHECK(d.native() == original);
+    }
+}
+TEST_CASE("ordered references, shared layers, blocked translations and replay") {
+    DocumentService d;
+    Session a{true, true};
+    auto layer = schema("layer.set").value("example").toObject();
+    Obj line{{"command", "draw.line"},
+             {"as", "edge"},
+             {"args", Obj{{"start", Arr{0, 0}}, {"end", Arr{3, 4}}, {"layer", "Detail"}}}};
+    Obj move{{"command", "modify.move"},
+             {"args", Obj{{"entity", Obj{{"ref", "edge.entityId"}}}, {"delta", Arr{10, 20}}}}};
+    Obj batch{{"api", 1},         {"doc", "d1"},      {"baseRev", 0},
+              {"requestId", "1"}, {"mode", "commit"}, {"commands", Arr{layer, line, move}}};
+    auto run = [&](Obj q) { return d.call(a, "cad_batch", q); };
+    REQUIRE(run(batch)["ok"].toBool());
+    CHECK(std::get<Line>(d.model().entities()[0].shape).end.y == 24);
+    auto original = d.native();
+    move = schema("modify.move").value("example").toObject();
+    layer["args"] = Obj{{"name", "Detail"}, {"locked", true}, {"visible", false}};
+    batch["commands"] = Arr{move, layer, move};
+    batch["baseRev"] = 1;
+    batch["requestId"] = "2";
+    CHECK(run(batch).value("error").toObject()["code"] == "LOCKED_LAYER");
+    CHECK(d.native() == original);
+    batch["commands"] = Arr{move, layer};
+    batch["mode"] = "preview";
+    CHECK(run(batch)["ok"].toBool());
+    CHECK(d.native() == original);
+    batch["mode"] = "commit";
+    REQUIRE(run(batch)["rev"] == 2);
+    auto edited = d.native();
+    CHECK(std::get<Line>(d.model().entities()[0].shape).end.x == 18);
+    CHECK_FALSE(d.model().visible(d.model().entities()[0]));
+    Obj history{{"api", 1},      {"doc", "d1"},         {"mode", "commit"},
+                {"baseRev", 2},  {"requestId", "undo"}, {"action", "undo"},
+                {"undoId", "u2"}};
+    REQUIRE(d.call(a, "cad_history", history)["ok"].toBool());
+    CHECK(d.native() == original);
+    history["baseRev"] = 3;
+    history["requestId"] = "redo";
+    history["action"] = "redo";
+    REQUIRE(d.call(a, "cad_history", history)["ok"].toBool());
+    CHECK(d.native() == edited);
+    REQUIRE(d.load(edited)["ok"].toBool());
+    CHECK(d.native() == edited);
+}
+TEST_CASE("bounds index returns the same ordered hits as an exhaustive scan") {
+    std::vector<Box> boxes;
+    for (int i = 0; i < 1000; ++i) {
+        double x = i % 29, y = i % 53;
+        boxes.push_back({{x, y}, {x + 3, y + 1}});
+    }
+    SpatialIndex index(boxes);
+    for (int i = 0; i < 53; ++i) {
+        Box window{{2.4, double(i)}, {4.5, i + 0.1}};
+        std::vector<size_t> expected;
+        for (size_t j = 0; j < boxes.size(); ++j)
+            if (boxes[j].overlaps(window))
+                expected.push_back(j);
+        CHECK(index.query(window) == expected);
+    }
+}
+TEST_CASE("undo beyond one hundred changes retains IDs, saved state and journal bounds") {
+    DocumentService d;
+    Session s{true, true};
+    Obj q{{"api", 1},
+          {"doc", "d1"},
+          {"mode", "commit"},
+          {"command", "draw.line"},
+          {"args", Obj{{"start", Arr{0, 0}}, {"end", Arr{1, 0}}}}};
+    for (int i = 0; i < 130; ++i) {
+        q["requestId"] = QString::number(i);
+        q["baseRev"] = i;
+        REQUIRE(d.call(s, "cad_execute", q)["ok"].toBool());
+        if (i == 1)
+            d.saved();
+    }
+    for (int i = 0; i < 128; ++i) {
+        Obj h{{"api", 1},
+              {"doc", "d1"},
+              {"mode", "commit"},
+              {"action", "undo"},
+              {"requestId", "h" + QString::number(i)},
+              {"baseRev", 130 + i},
+              {"undoId", "u" + QString::number(130 - i)}};
+        REQUIRE(d.call(s, "cad_history", h)["ok"].toBool());
+    }
+    CHECK_FALSE(d.model().dirty());
+    CHECK(d.model().entities().size() == 2);
+    CHECK(d.model().nextId() == 131);
+    CHECK(d.call(s, "cad_query", {{"api", 1}, {"doc", "d1"}, {"query", "changes"}, {"since", 0}})
+              .value("error")
+              .toObject()["code"] == "RESYNC_REQUIRED");
+    q["requestId"] = "new";
+    q["baseRev"] = 258;
+    REQUIRE(d.call(s, "cad_execute", q)["ok"].toBool());
+    CHECK_FALSE(d.model().top(true));
+}
+TEST_CASE("counterclockwise arc wraps through zero and respects endpoints") {
+    auto arc = Arc::fromDirections({0, 0}, {3, -4}, {3, 4});
+    REQUIRE(arc.valid());
+    CHECK(std::abs(arc.length() - 9.272952180016122) < 1e-10);
+    CHECK(std::abs(arc.bounds().high.x - 5) < 1e-12);
+    CHECK(std::abs(arc.bounds().low.x - 3) < 1e-12);
+    CHECK(std::abs(arc.distance({5, 0})) < 1e-12);
+    CHECK(std::abs(arc.distance({-5, 0}) - std::sqrt(80.)) < 1e-12);
+    CHECK_FALSE(Arc::fromDirections({0, 0}, {3, 0}, {9, 0}).valid());
+    CHECK_FALSE(Arc::fromDirections({0, 0}, {3, 0}, {0, 0}).valid());
+    CHECK(features(Shape{Node{{1, 2}}})[0].y == 2);
+}
+TEST_CASE("every registered primitive supports translation and serialization") {
+    for (auto name : commands().keys()) {
+        if (!name.startsWith("draw.") || schema(name).contains("fixture"))
+            continue;
+        auto args = schema(name).value("example").toObject()["args"].toObject();
+        auto shape = construct(name, args);
+        auto before = bounds(shape);
+        std::visit([](auto &s) { translate(s, {5, -2}); }, shape);
+        auto copy = construct("draw." + kind(shape), parameters(shape));
+        if (auto guide = std::get_if<Construction>(&copy)) {
+            CHECK(guide->start.x == 5);
+            CHECK(guide->start.y == -2);
+            CHECK(guide->clip({{10, 0}, {20, 10}}).has_value());
+            CHECK(guide->clip({{-40, -40}, {-5, -5}}).has_value() == !guide->ray);
+            continue;
+        }
+        CHECK(std::abs(bounds(copy).low.x - before.low.x - 5) < 1e-8);
+        CHECK(std::abs(bounds(copy).high.y - before.high.y + 2) < 1e-8);
+    }
+}
+#include "geometry/intersections.h"
+TEST_CASE("discrete intersections, tangency and overlap are distinct") {
+    Line axis{{-10, 0}, {10, 0}};
+    Circle disk{{0, 0}, 5};
+    auto hits = intersect(axis, disk);
+    REQUIRE(hits.points.size() == 2);
+    CHECK(hits.points[0].x == -5);
+    CHECK(hits.points[1].x == 5);
+    CHECK(intersect(axis, Line{{0, 0}, {20, 0}}).overlap);
+    CHECK(intersect(axis, Line{{0, 1}, {20, 1.000000000001}}).points.empty());
+    CHECK(intersect(axis, Line{{10, 0}, {11, 0}}).points.size() == 1);
+    CHECK(intersect(disk, disk).overlap);
+    CHECK(intersect(disk, Circle{{10, 0}, 5}).points.size() == 1);
+    auto pair = intersect(disk, Circle{{6, 0}, 5});
+    REQUIRE(pair.points.size() == 2);
+    CHECK(pair.points.front().x == 3);
+    CHECK(std::abs(pair.points.front().y) == 4);
+    auto tangent = tangencies({10, 0}, disk);
+    REQUIRE(tangent.size() == 2);
+    for (auto p : tangent)
+        CHECK(std::abs(p.dot(p - Point{10, 0})) < 1e-9);
+}
+TEST_CASE("profile construction retains analytical arcs and rotated ellipses") {
+    auto make = [](QString name) {
+        return construct(name, schema(name).value("example").toObject()["args"].toObject());
+    };
+    auto slot = std::get<Polyline>(make("draw.slot"));
+    CHECK(std::abs(slot.length() - 40 - 6 * std::numbers::pi) < 1e-9);
+    CHECK(std::abs(slot.signedArea() - 120 - 9 * std::numbers::pi) < 1e-9);
+    auto circle = std::get<Circle>(make("draw.threePoint"));
+    CHECK(circle.center.x == 10);
+    CHECK(circle.center.y == 5);
+    auto rounded = std::get<Polyline>(make("draw.profile"));
+    CHECK(std::abs(rounded.signedArea() - 4900 - 25 * std::numbers::pi) < 1e-9);
+    Ellipse e{{1, 2}, 8, 3, fullTurn / 4, 0, fullTurn};
+    CHECK(std::abs(e.bounds().low.x + 2) < 1e-9);
+    CHECK(std::abs(e.bounds().high.y - 10) < 1e-9);
+    CHECK(e.distance(e.at(.91)) < 1e-9);
+}
+TEST_CASE("targeted command examples commit once, persist and undo") {
+    for (auto name : commands().keys()) {
+        auto rule = schema(name);
+        if (!rule.contains("fixture"))
+            continue;
+        CAPTURE(name);
+        DocumentService service;
+        Session session{true, true};
+        auto call = [&](Obj step, int rev, QString mode = "commit") {
+            step["api"] = 1;
+            step["doc"] = "d1";
+            step["baseRev"] = rev;
+            step["mode"] = mode;
+            step["requestId"] = QString::number(rev);
+            return service.call(session, "cad_execute", step);
+        };
+        if (rule["example"].toObject()["args"].toObject().contains("other")) {
+            double x = name == "modify.trim" ? 20 : name == "modify.extend" ? 60 : 0;
+            auto segment = [](Arr a, Arr b) {
+                return Obj{{"command", "draw.line"}, {"args", Obj{{"start", a}, {"end", b}}}};
+            };
+            Obj batch{{"api", 1},
+                      {"doc", "d1"},
+                      {"requestId", "setup"},
+                      {"mode", "commit"},
+                      {"baseRev", 0},
+                      {"commands", Arr{segment({0, 0}, {40, 0}),
+                                       segment({x, name == "modify.join" ? 0 : -10}, {x, 40})}}};
+            REQUIRE(service.call(session, "cad_batch", batch)["ok"].toBool());
+        } else
+            REQUIRE(call(schema(rule["fixture"].toString()).value("example").toObject(), 0)["ok"]
+                        .toBool());
+        auto initial = service.native();
+        auto example = rule["example"].toObject();
+        if (name == "modify.delete" || name == "layer.remove" || name == "block.remove") {
+            CHECK(call(example, 1).value("error").toObject()["code"] == "PERMISSION_DENIED");
+            session.destructive = true;
+        }
+        auto invalid = example;
+        auto args = example["args"].toObject();
+        args["entity"] = "e99";
+        invalid["args"] = args;
+        CHECK_FALSE(call(invalid, 1)["ok"].toBool());
+        CHECK(call(example, 1, "preview")["ok"].toBool());
+        CHECK(service.native() == initial);
+        REQUIRE(call(example, 1)["ok"].toBool());
+        if (name == "modify.fillet") {
+            auto &items = service.model().entities();
+            REQUIRE(items.size() == 3);
+            auto arc = std::get<Arc>(items[2].shape);
+            CHECK(std::abs(arc.radius - 10) < 1e-8);
+            CHECK((arc.center - Point{10, 10}).norm() < 1e-8);
+            CHECK(std::abs(std::get<Line>(items[0].shape).start.x - 10) < 1e-9);
+        }
+        auto changed = service.native();
+        DocumentService other;
+        CHECK(other.load(changed)["ok"].toBool());
+        CHECK(other.native() == changed);
+        Obj h{{"api", 1},       {"doc", "d1"},      {"baseRev", 2},       {"action", "undo"},
+              {"undoId", "u2"}, {"mode", "commit"}, {"requestId", "undo"}};
+        REQUIRE(service.call(session, "cad_history", h)["ok"].toBool());
+        CHECK(service.native() == initial);
+        h["baseRev"] = 3;
+        h["action"] = "redo";
+        h["requestId"] = "redo";
+        REQUIRE(service.call(session, "cad_history", h)["ok"].toBool());
+        CHECK(service.native() == changed);
+    }
+}
+TEST_CASE("quarter circle NURBS and interpolation are evaluated in model coordinates") {
+    auto make = [](QString name) {
+        return std::get<Spline>(
+            construct(name, schema(name).value("example").toObject()["args"].toObject()));
+    };
+    auto quarter = make("draw.spline");
+    for (int i = 0; i <= 100; ++i)
+        CHECK(std::abs(quarter.at(i / 100.).norm() - 1) < 1e-12);
+    CHECK(std::abs(quarter.length() - std::numbers::pi / 2) < .0001);
+    auto fit = make("draw.fit");
+    CHECK(fit.at(.5).x == 20);
+    CHECK(fit.at(.5).y == 10);
+    quarter.weights[0] = 0;
+    CHECK_FALSE(quarter.valid());
+}
+TEST_CASE("linked measurements refresh, orphan and recover on replay") {
+    DocumentService service;
+    Session session{true, true, true};
+    Obj outer{{"command", "draw.rectangle"},
+              {"as", "outer"},
+              {"args", Obj{{"min", Arr{0, 0}}, {"max", Arr{100, 50}}}}};
+    Obj circle{{"command", "draw.circle"},
+               {"as", "circle"},
+               {"args", Obj{{"center", Arr{50, 25}}, {"radius", 10}}}};
+    Obj ref{{"ref", "circle.entityId"}};
+    Obj dim{{"command", "annotate.dimension.diameter"},
+            {"args", Obj{{"entity", ref}, {"position", Arr{80, 30}}}}};
+    Obj hatch{{"command", "draw.hatch"},
+              {"args", Obj{{"entity", Obj{{"ref", "outer.entityId"}}},
+                           {"pattern", "section"},
+                           {"holes", Arr{ref}}}}};
+    auto batch = [&](Arr commands, int rev) {
+        return service.call(session, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"baseRev", rev},
+                             {"requestId", QString::number(rev)},
+                             {"mode", "commit"},
+                             {"commands", commands}});
+    };
+    REQUIRE(batch({outer, circle, dim, hatch}, 0)["ok"].toBool());
+    auto value = [&](int i) {
+        return std::get<Annotation>(service.model().entities().at(i).shape);
+    };
+    CHECK(value(2).value == 20);
+    CHECK(std::abs(value(3).value - 5000 + 100 * std::numbers::pi) < 1e-9);
+    REQUIRE(
+        batch({Obj{{"command", "modify.radius"}, {"args", Obj{{"entity", "e2"}, {"radius", 5}}}}},
+              1)["ok"]
+            .toBool());
+    CHECK(value(2).value == 10);
+    REQUIRE(batch({Obj{{"command", "modify.delete"}, {"args", Obj{{"entity", "e2"}}}}}, 2)["ok"]
+                .toBool());
+    CHECK(value(1).orphan);
+    CHECK(value(2).orphan);
+    REQUIRE(service
+                .call(session, "cad_history",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"baseRev", 3},
+                       {"mode", "commit"},
+                       {"requestId", "undo"},
+                       {"undoId", "u3"},
+                       {"action", "undo"}})["ok"]
+                .toBool());
+    CHECK_FALSE(value(2).orphan);
+    CHECK(value(2).value == 10);
+}
+TEST_CASE("anchored rectangular sketch updates a linked dimension and rejects conflicting edits") {
+    DocumentService service;
+    Session session{true, true};
+    auto batch = [&](Arr steps) {
+        return service.call(session, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"baseRev", service.model().revision()},
+                             {"mode", "commit"},
+                             {"requestId", uuid()},
+                             {"commands", steps}});
+    };
+    auto drive = [](QString kind, double value, QString action = "set") {
+        return Obj{
+            {"command", "constraint.set"},
+            {"args", Obj{{"entity", "e1"}, {"kind", kind}, {"value", value}, {"action", action}}}};
+    };
+    auto state = [&]() {
+        return service
+            .call(session, "cad_query",
+                  {{"api", 1}, {"doc", "d1"}, {"query", "constraints"}, {"ids", Arr{"e1"}}})["data"]
+            .toObject()["items"]
+            .toArray()
+            .first()
+            .toObject();
+    };
+    Obj rect{{"command", "draw.rectangle"},
+             {"args", Obj{{"min", Arr{0, 0}}, {"max", Arr{100, 50}}}}};
+    Obj dim{{"command", "annotate.dimension.horizontal"},
+            {"args", Obj{{"entity", "e1"}, {"position", Arr{50, -10}}}}};
+    REQUIRE(batch({rect})["ok"].toBool());
+    CHECK(state()["degreesOfFreedom"] == 4);
+    REQUIRE(batch({dim, drive("width", 100), drive("height", 50)})["ok"].toBool());
+    CHECK(state()["status"] == "under");
+    REQUIRE(batch({drive("anchor", 1), drive("width", 120)})["ok"].toBool());
+    CHECK(state()["status"] == "fully");
+    CHECK(state()["degreesOfFreedom"] == 0);
+    CHECK(std::get<Annotation>(service.model().entities()[1].shape).value == 120);
+    auto valid = service.native();
+    auto conflict =
+        batch({drive("height", 55), Obj{{"command", "modify.move"},
+                                        {"args", Obj{{"entity", "e1"}, {"delta", Arr{2, 0}}}}}});
+    CHECK(conflict["error"].toObject()["code"] == "CONSTRAINT_CONFLICT");
+    CHECK(batch({drive("width", 120)})["error"].toObject()["code"] == "REDUNDANT_CONSTRAINT");
+    CHECK(service.native() == valid);
+    CHECK(service.model().revision() == 3);
+    auto items = valid["geometry"].toArray();
+    auto invalid = items.at(0).toObject();
+    invalid["max"] = Arr{500, 50};
+    items[0] = invalid;
+    valid["geometry"] = items;
+    CHECK_FALSE(service.load(valid)["ok"].toBool());
+    REQUIRE(batch({drive("anchor", 1, "remove")})["ok"].toBool());
+    CHECK(state()["degreesOfFreedom"] == 2);
+}
+TEST_CASE("dependent and contradictory sketch drivers are distinguished") {
+    Shape s = Line{{0, 0}, {3, 4}};
+    CHECK(sketch::project(s, {{"horizontal", 1}, {"length", 10}}, true) == sketch::Status::valid);
+    CHECK(std::get<Line>(s).end.x == 10);
+    CHECK(sketch::project(s, {{"horizontal", 1}, {"vertical", 1}}, true) ==
+          sketch::Status::conflict);
+    s = Circle{{0, 0}, 5};
+    CHECK(sketch::project(s, {{"radius", 5}, {"diameter", 10}}, true) == sketch::Status::redundant);
+    CHECK(sketch::project(s, {{"radius", 5}, {"diameter", 12}}, true) == sketch::Status::conflict);
+}
+#include "io/recovery.h"
+#include <QTemporaryDir>
+TEST_CASE("recovery survives owner exit and requires exclusive restore and explicit cleanup") {
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    Recovery other(root.path());
+    Obj content;
+    {
+        Recovery owner(root.path());
+        DocumentService d;
+        Session user{true, true};
+        Obj edit{{"api", 1},
+                 {"doc", "d1"},
+                 {"baseRev", 0},
+                 {"requestId", "a"},
+                 {"mode", "commit"},
+                 {"command", "draw.point"},
+                 {"args", Obj{{"position", Arr{1, 2}}}}};
+        REQUIRE(d.call(user, "cad_execute", edit)["ok"].toBool());
+        content = d.native();
+        REQUIRE(owner.checkpoint(d));
+        CHECK(other.available().empty());
+    }
+    auto list = other.available();
+    REQUIRE(list.size() == 1);
+    DocumentService restored;
+    REQUIRE(other.restore(restored, list.first())["ok"].toBool());
+    CHECK(restored.model().dirty());
+    CHECK(restored.native() == content);
+    Recovery second(root.path());
+    CHECK_FALSE(second.restore(restored, list.first())["ok"].toBool());
+    other.clear();
+    CHECK(second.available().empty());
+}
+TEST_CASE("a tangent circle selects the requested side and touches both circles") {
+    auto input = schema("draw.tangentCircle")["example"].toObject()["args"].toObject();
+    for (auto side : {"left", "right"}) {
+        input["side"] = side;
+        auto c = std::get<Circle>(construct("draw.tangentCircle", input));
+        CHECK(std::abs(c.center.norm() - 13) < 1e-9);
+        CHECK(std::abs((c.center - Point{20, 0}).norm() - 13) < 1e-9);
+        CHECK((c.center.y > 0) == (QString(side) == "left"));
+    }
+}
+#include "commands/edit.h"
+TEST_CASE("inserting vertices on signed bulges preserves geometry") {
+    for (double k : {-.5, .5, -1., 1.}) {
+        Entity e{1, Polyline{{{0, 0}, {10, 0}, {10, 10}}, {0, 0, k}, true}};
+        auto &path = std::get<Polyline>(e.shape);
+        double area = path.signedArea(), length = path.length();
+        editEntity(e, "modify.insertVertex", {{"index", 2}, {"fraction", .3}}, {});
+        REQUIRE(path.vertices.size() == 4);
+        CHECK(std::abs(path.length() - length) < 1e-9);
+        CHECK(std::abs(path.signedArea() - area) < 1e-9);
+    }
+}
+TEST_CASE("layer reassignment covers staged and existing geometry and preserves IDs") {
+    DocumentService service;
+    Session s{true, true, false, true};
+    auto batch = [&](Arr steps) {
+        return service.call(s, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"baseRev", service.model().revision()},
+                             {"mode", "commit"},
+                             {"requestId", uuid()},
+                             {"commands", steps}});
+    };
+    auto layer = schema("layer.set")["example"].toObject();
+    auto rename = schema("layer.rename")["example"].toObject();
+    Obj point{{"command", "draw.point"},
+              {"args", Obj{{"position", Arr{1, 2}}, {"layer", "Detail"}}}};
+    REQUIRE(batch({layer, point})["ok"].toBool());
+    REQUIRE(batch({point, rename})["ok"].toBool());
+    CHECK_FALSE(service.model().layers().contains("Detail"));
+    for (auto &item : service.model().entities())
+        CHECK(item.layer == "Notes");
+    Obj remove{{"command", "layer.remove"}, {"args", Obj{{"name", "Notes"}, {"destination", "0"}}}};
+    REQUIRE(batch({remove})["ok"].toBool());
+    CHECK(service.model().layers().size() == 1);
+    CHECK(service.model().entities().size() == 2);
+    for (auto &item : service.model().entities())
+        CHECK(item.layer == "0");
+}
+#include "geometry/picking.h"
+TEST_CASE("containment, crossing and trimmed arc selection use geometry") {
+    Box pick{{-1, -1}, {1, 1}};
+    CHECK(windowHit(Line{{-5, 0}, {3, 0}}, pick, true));
+    CHECK_FALSE(windowHit(Line{{-5, 0}, {3, 0}}, pick, false));
+    CHECK_FALSE(windowHit(Circle{{}, 3}, pick, true));
+    CHECK_FALSE(windowHit(Line{{-5, 1}, {1, 5}}, pick, true));
+    CHECK(windowHit(Circle{{}, 1}, pick, false));
+    Arc arc{{}, 5, 0, fullTurn / 2};
+    CHECK_FALSE(windowHit(arc, {{-1, -6}, {1, -4}}, true));
+    CHECK(windowHit(arc, {{-1, 4}, {1, 6}}, true));
+    auto hits = intersections(edges(arc), edges(Line{{0, -9}, {0, 9}}));
+    REQUIRE(hits.points.size() == 1);
+    CHECK(hits.points[0].y == 5);
+    CHECK(intersections(edges(arc), edges(Arc{{}, 5, fullTurn / 4, fullTurn / 2})).overlap);
+}
+TEST_CASE("drafting settings participate in batch undo and native validation") {
+    DocumentService d;
+    Session s{true, true};
+    auto step = [](QString cmd, Obj args) { return Obj{{"command", cmd}, {"args", args}}; };
+    auto initial = d.native();
+    Arr commands{schema("layer.set")["example"],
+                 step("layer.order", {{"name", "Detail"}, {"index", 0}}),
+                 step("layer.isolate", {{"name", "Detail"}, {"enabled", true}}),
+                 schema("ucs.define")["example"], schema("draw.point")["example"]};
+    Obj request{{"api", 1},     {"doc", "d1"},          {"mode", "commit"},
+                {"baseRev", 0}, {"requestId", "draft"}, {"commands", commands}};
+    REQUIRE(d.call(s, "cad_batch", request)["ok"].toBool());
+    auto &model = d.model();
+    CHECK_FALSE(model.visible(model.entities().front()));
+    CHECK(model.drafting().order.front() == "Detail");
+    auto f = model.drafting().frame();
+    CHECK((f.world({3, 2}) - Point{8, 23}).norm() < 1e-10);
+    CHECK((f.local({8, 23}) - Point{3, 2}).norm() < 1e-10);
+    auto snapshot = d.native();
+    DocumentService restored;
+    REQUIRE(restored.load(snapshot)["ok"].toBool());
+    CHECK(restored.native() == snapshot);
+    auto settings = snapshot["drafting"].toObject();
+    settings["active"] = "missing";
+    snapshot["drafting"] = settings;
+    CHECK_FALSE(restored.load(snapshot)["ok"].toBool());
+    REQUIRE(d.call(s, "cad_history",
+                   {{"api", 1},
+                    {"doc", "d1"},
+                    {"mode", "commit"},
+                    {"baseRev", 1},
+                    {"requestId", "undo"},
+                    {"action", "undo"},
+                    {"undoId", "u1"}})["ok"]
+                .toBool());
+    CHECK(d.native() == initial);
+}
+TEST_CASE(
+    "nested blocks propagate through two transformed instances and reject cycles atomically") {
+    DocumentService d;
+    Session s{true, true};
+    auto run = [&](Arr steps) {
+        return d.call(s, "cad_batch",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"mode", "commit"},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"commands", steps}});
+    };
+    auto define = [](QString name, Obj member) {
+        return Obj{{"command", "block.define"},
+                   {"args", Obj{{"name", name}, {"base", Arr{0, 0}}, {"members", Arr{member}}}}};
+    };
+    auto pin = [&](double radius) {
+        return define("Pin", {{"type", "circle"}, {"center", Arr{0, 0}}, {"radius", radius}});
+    };
+    auto insert = [](double x) {
+        return Obj{{"command", "draw.block"},
+                   {"args", Obj{{"name", "Pair"},
+                                {"position", Arr{x, 20}},
+                                {"scale", 2},
+                                {"angle", fullTurn / 4}}}};
+    };
+    Obj member{
+        {"type", "block"}, {"name", "Pin"}, {"position", Arr{4, 0}}, {"angle", 0}, {"scale", 1.5}};
+    REQUIRE(run({pin(2), define("Pair", member), insert(5), insert(15)})["ok"].toBool());
+    auto verify = [&](double radius) {
+        int i = 0;
+        for (auto &e : d.model().entities()) {
+            auto ref = std::get<Block>(e.shape);
+            auto circle = std::get<Circle>(ref.resolved->parts.front());
+            CHECK((circle.center - Point{5. + 10 * i++, 28}).norm() < 1e-9);
+            CHECK(circle.radius == radius);
+        }
+    };
+    verify(6);
+    REQUIRE(run({pin(3)})["ok"].toBool());
+    verify(9);
+    auto valid = d.native();
+    member["name"] = "Pair";
+    CHECK(run({pin(1), define("Pin", member)})["error"].toObject()["code"] == "BLOCK_CYCLE");
+    CHECK(d.native() == valid);
+    REQUIRE(d.call(s, "cad_history",
+                   {{"api", 1},
+                    {"doc", "d1"},
+                    {"mode", "commit"},
+                    {"requestId", "undo"},
+                    {"baseRev", 2},
+                    {"action", "undo"},
+                    {"undoId", "u2"}})["ok"]
+                .toBool());
+    verify(6);
+    Obj lock{{"command", "layer.set"},
+             {"args", Obj{{"name", "0"}, {"locked", true}, {"visible", true}}}};
+    CHECK(run({lock, pin(7)})["error"].toObject()["code"] == "LOCKED_LAYER");
+    verify(6);
+    REQUIRE(
+        run({Obj{{"command", "modify.explode"}, {"args", Obj{{"entity", "e1"}}}}})["ok"].toBool());
+    CHECK(std::holds_alternative<Circle>(d.model().entities().front().shape));
+}
+TEST_CASE("copy and paste remap source IDs without interpreting annotation text") {
+    DocumentService d;
+    Session s{true, true};
+    auto batch = [&](Arr steps) {
+        return d.call(s, "cad_batch",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"mode", "commit"},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"commands", steps}});
+    };
+    REQUIRE(batch({schema("draw.circle")["example"]})["ok"].toBool());
+    REQUIRE(batch({schema("annotate.dimension.diameter")["example"]})["ok"].toBool());
+    auto query = [&](Arr ids) {
+        return d.call(s, "cad_query",
+                      {{"api", 1}, {"doc", "d1"}, {"query", "fragment"}, {"ids", ids}});
+    };
+    CHECK(query({"e2"})["error"].toObject()["code"] == "INCOMPLETE_SELECTION");
+    auto data = query({"e1", "e2"})["data"].toObject();
+    Obj paste{{"command", "edit.paste"}, {"args", Obj{{"fragment", data}, {"delta", Arr{20, 4}}}}};
+    REQUIRE(batch({paste})["ok"].toBool());
+    REQUIRE(d.model().entities().size() == 4);
+    auto &label = std::get<Annotation>(d.model().entities()[3].shape);
+    CHECK(label.source == 3);
+    CHECK(label.value == 10);
+    CHECK(std::get<Circle>(d.model().entities()[2].shape).center.x == 30);
+    auto valid = d.native();
+    data["commands"] = Arr{paste};
+    paste["args"] = Obj{{"fragment", data}, {"delta", Arr{0, 0}}};
+    CHECK_FALSE(batch({paste})["ok"].toBool());
+    CHECK(d.native() == valid);
+}
+TEST_CASE("endpoint choice selects nearest circle hit and arc extensions wrap") {
+    Entity first{1, Line{{-20, 0}, {20, 0}}}, second{2, Circle{{0, 0}, 5}};
+    corner(first, second, "modify.trim", {{"firstEnd", "end"}});
+    CHECK(std::get<Line>(first.shape).end.x == 5);
+    first.shape = Arc{{0, 0}, 10, fullTurn * .75, fullTurn * .1};
+    second.shape = Line{{10, -2}, {10, 2}};
+    corner(first, second, "modify.extend", {{"firstEnd", "end"}});
+    auto arc = std::get<Arc>(first.shape);
+    CHECK((arc.end() - Point{10, 0}).norm() < 1e-9);
+    second.shape = Line{{100, 100}, {100, 110}};
+    CHECK_THROWS_AS(corner(first, second, "modify.join", {}), Failure);
+    second.shape = Line{{11, 1}, {10, 0}};
+    auto joined = corner(first, second, "modify.join", {});
+    auto &path = std::get<Polyline>(joined.copies[0].shape);
+    CHECK(std::abs(path.length() - arc.length() - std::sqrt(2)) < 1e-9);
+}
+
+#include "document/association.h"
+TEST_CASE("concave section, holes and dimension presentation are independent of measurement") {
+    Polyline bracket{{{0, 0}, {100, 0}, {100, 20}, {20, 20}, {20, 80}, {0, 80}}, {}, true};
+    Entity bore{1, Circle{{10, 70}, 4}, "0"};
+    auto get = [&](int) { return &bore; };
+    double area;
+    REQUIRE(region(bracket, {1}, get, area));
+    CHECK(std::abs(area - 3200 + 16 * std::numbers::pi) < 1e-9);
+    bore.shape = Circle{{50, 50}, 4};
+    CHECK_FALSE(region(bracket, {1}, get, area));
+    std::swap(bracket.vertices[1], bracket.vertices[4]);
+    CHECK_FALSE(region(bracket, {}, get, area));
+    auto a = std::get<Annotation>(construct(
+        "annotate.dimension.rotated",
+        {{"entity", "e1"},
+         {"position", Arr{30, 20}},
+         {"axis", fullTurn / 4},
+         {"style",
+          Obj{{"override", "REF"}, {"minus", .1}, {"alternate", true}, {"precision", 2}}}}));
+    bore.shape = Line{{0, 0}, {30, 40}};
+    REQUIRE(updateAnnotation(a, get));
+    CHECK(std::abs(a.value - 40) < 1e-10);
+    auto b = std::get<Annotation>(construct(creationCommand(kind(a)), parameters(a)));
+    CHECK(b.overrideText == "REF");
+    CHECK(b.alternate);
+    CHECK(b.precision == 2);
+    CHECK(b.minus == .1);
+}
+
+TEST_CASE("a layout scale lock and invalid paper bounds protect the stored sheet") {
+    DocumentService service;
+    Session s{true, true};
+    auto req = schema("layout.define").value("example").toObject();
+    auto execute = [&](int rev) {
+        req["baseRev"] = rev;
+        req["requestId"] = QString::number(rev);
+        req["doc"] = "d1";
+        req["mode"] = "commit";
+        req["api"] = 1;
+        return service.call(s, "cad_execute", req)["ok"].toBool();
+    };
+    REQUIRE(execute(0));
+    auto before = service.native();
+    auto args = req["args"].toObject();
+    auto v = args["views"].toArray()[0].toObject();
+    v["scale"] = .5;
+    args["views"] = Arr{v};
+    req["args"] = args;
+    CHECK_FALSE(execute(1));
+    v["scale"] = 1;
+    v["corner"] = Arr{100, 400};
+    args["views"] = Arr{v};
+    req["args"] = args;
+    CHECK_FALSE(execute(1));
+    CHECK(service.native() == before);
+}
+
+TEST_CASE("named length drives a chain with atomic rollback on cycles, units and layer locks") {
+    DocumentService service;
+    Session session{true, true, true};
+    int sequence = 0;
+    auto run = [&](Arr steps) {
+        return service.call(session, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"requestId", QString::number(++sequence)},
+                             {"baseRev", service.model().revision()},
+                             {"mode", "commit"},
+                             {"commands", steps}});
+    };
+    auto step = [](QString id, Obj args) { return Obj{{"command", id}, {"args", args}}; };
+    auto parameter = [&](QString key, QString expression) {
+        return step("parameter.define", {{"name", key}, {"expression", expression}});
+    };
+    auto link = [&](Value target, Value source, QString kind) {
+        return step("constraint.link",
+                    {{"entity", target}, {"other", source}, {"action", "set"}, {"kind", kind}});
+    };
+    auto line = schema("draw.line").value("example").toObject();
+    line["as"] = "master";
+    auto follower = step("draw.line", {{"start", Arr{0, 10}}, {"end", Arr{1, 10}}, {"layer", "B"}});
+    follower["as"] = "copy";
+    Obj a{{"ref", "master.entityId"}}, b{{"ref", "copy.entityId"}};
+    auto bind =
+        step("constraint.bind",
+             {{"entity", a}, {"kind", "length"}, {"expression", "Pitch * 2"}, {"action", "set"}});
+    auto dim = step("annotate.dimension.aligned", {{"entity", b}, {"position", Arr{0, 25}}});
+    auto layer = [&](bool locked) {
+        return step("layer.set", {{"name", "B"}, {"visible", true}, {"locked", locked}});
+    };
+    REQUIRE(run({layer(false), line, follower, parameter("Unit", "1 in"),
+                 parameter("Pitch", "Unit + 4.6 mm"), bind, link(b, a, "equal"), dim})["ok"]
+                .toBool());
+    auto value = [&]() {
+        return std::get<Annotation>(service.model().entities().at(2).shape).value;
+    };
+    CHECK(std::abs(value() - 60) < 1e-8);
+    REQUIRE(run({parameter("Unit", "2 cm")})["ok"].toBool());
+    CHECK(std::abs(value() - 49.2) < 1e-8);
+    auto native = service.native();
+    DocumentService copy;
+    REQUIRE(copy.load(native)["ok"].toBool());
+    CHECK(copy.native() == native);
+    auto failure = [&](Obj command) {
+        return run({command}).value("error").toObject().value("code").toString();
+    };
+    CHECK(failure(parameter("Unit", "Pitch")) == "DEPENDENCY_CYCLE");
+    CHECK(failure(parameter("Pitch", "Unit + 3")) == "INVALID_EXPRESSION");
+    CHECK(failure(parameter("Pitch", "Unit / 0")) == "INVALID_EXPRESSION");
+    CHECK(failure(link("e1", "e2", "parallel")) == "DEPENDENCY_CYCLE");
+    CHECK(failure(step("modify.delete", {{"entity", "e1"}})) == "CONSTRAINT_CONFLICT");
+    CHECK(service.native() == native);
+    REQUIRE(run({layer(true)})["ok"].toBool());
+    native = service.native();
+    CHECK(failure(parameter("Unit", "9 mm")) == "LOCKED_LAYER");
+    CHECK(service.native() == native);
+}
+
+TEST_CASE("directed geometric constraints preserve supported contact and reject invalid pairs") {
+    using namespace sketch;
+    Shape circle = Circle{{1, 8}, 2}, point = Node{{3, 1}}, segment = Line{{0, 0}, {10, 0}};
+    CHECK(follow(circle, segment, {1, "tangent"}, {}) == Status::valid);
+    CHECK(std::get<Circle>(circle).center.y == 2);
+    CHECK(follow(point, segment, {1, "midpoint"}, {}) == Status::valid);
+    CHECK(std::get<Node>(point).position.x == 5);
+    CHECK(follow(point, circle, {1, "pointOn"}, {}) == Status::valid);
+    CHECK(std::get<Circle>(circle).distance(std::get<Node>(point).position) < 1e-9);
+    CHECK(follow(point, circle, {1, "perpendicular"}, {}) == Status::unsupported);
+    CHECK(follow(circle, segment, {1, "coincident"}, {{"anchor", 1}}) == Status::conflict);
+}
+
+TEST_CASE("concurrent native writers and external deletion cannot overwrite an open revision") {
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    auto path = dir.filePath(QStringLiteral("板.cad2d"));
+    FileRevision a, b;
+    DocumentService one, two;
+    REQUIRE(saveTracked(one, path, a)["ok"].toBool());
+    REQUIRE(readDrawing(two, path, &b)["ok"].toBool());
+    Session session{true, true};
+    auto step = schema("draw.line").value("example").toObject();
+    step["api"] = 1;
+    step["doc"] = one.doc();
+    step["baseRev"] = 0;
+    step["requestId"] = "line";
+    step["mode"] = "commit";
+    REQUIRE(one.call(session, "cad_execute", step)["ok"].toBool());
+    REQUIRE(saveTracked(one, path, a)["ok"].toBool());
+    CHECK(saveTracked(two, path, b).value("error").toObject()["code"] == "FILE_CONFLICT");
+    DocumentService verify;
+    REQUIRE(readDrawing(verify, path)["ok"].toBool());
+    CHECK(verify.native() == one.native());
+    REQUIRE(QFile::remove(path));
+    CHECK(saveTracked(one, path, a).value("error").toObject()["code"] == "FILE_CONFLICT");
+    CHECK_FALSE(QFile::exists(path));
+}
+
+TEST_CASE("invalid nested native values never replace the active drawing") {
+    DocumentService service;
+    auto before = service.native();
+    for (auto key : {"network", "layouts", "frames", "order", "active"}) {
+        for (auto bad : Arr{true, -1, Obj{{"command", "draw.line"}}, Arr{false}, "<b>data</b>"}) {
+            auto file = before;
+            auto options = file.value("drafting").toObject();
+            options[key] = bad;
+            file["drafting"] = options;
+            CHECK_FALSE(service.load(file)["ok"].toBool());
+            CHECK(service.native() == before);
+        }
+    }
+}
+
+#include "geometry/contours.h"
+TEST_CASE("offset join choice keeps analytical radii and rejects collapsed polygons") {
+    Polyline box{{{0, 0}, {10, 0}, {10, 10}, {0, 10}}, {}, true};
+    auto miter = offsetPath(box, 1, Join::Miter);
+    REQUIRE(miter);
+    CHECK(miter->signedArea() == 64);
+    CHECK_FALSE(offsetPath(box, 6, Join::Miter));
+    auto bevel = offsetPath(box, -1, Join::Bevel);
+    REQUIRE(bevel);
+    CHECK(bevel->signedArea() == 142);
+    auto round = offsetPath(box, -1, Join::Round);
+    REQUIRE(round);
+    CHECK(std::abs(round->signedArea() - 140 - std::numbers::pi) < 1e-8);
+    auto outer = offsetPath(*round, -1, Join::Round);
+    REQUIRE(outer);
+    CHECK(std::abs(outer->curve(1).radius - 2) < 1e-8);
+    Entity e{1, box};
+    editEntity(e, "modify.polyCorner", {{"index", 0}, {"size", 2}, {"operation", "fillet"}}, {});
+    CHECK(std::abs(std::get<Polyline>(e.shape).curve(0).radius - 2) < 1e-9);
+}
+TEST_CASE("trim a picked circle sector and enumerate analytical tangent fillets") {
+    Circle c{{0, 0}, 5};
+    Line axis{{-20, 0}, {20, 0}};
+    auto kept = trimCircle(c, axis, {0, 4});
+    REQUIRE(kept);
+    CHECK(kept->distance({0, -5}) < 1e-8);
+    CHECK_FALSE(trimCircle(c, axis, {5, 0}));
+    auto choices = tangentBlends(c, axis, 2);
+    REQUIRE(choices.size() == 8);
+    for (auto a : choices) {
+        CHECK(std::abs(a.radius - 2) < 1e-9);
+        CHECK(std::min(c.distance(a.start()), c.distance(a.end())) < 1e-8);
+        CHECK(std::min(axis.distance(a.start()), axis.distance(a.end())) < 1e-8);
+    }
+    CHECK(tangentBlends(c, Circle{{12, 0}, 5}, 2).size() == 2);
+    CHECK(tangentBlends(Arc{{0, 0}, 5, 0, fullTurn / 2}, axis, 2).size() < choices.size());
+}

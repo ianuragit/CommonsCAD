@@ -1,0 +1,418 @@
+#include "ui/window.h"
+#include <QTextBrowser>
+#include <QtTest>
+#include <QtWidgets>
+class Ui : public QObject {
+    Q_OBJECT
+  private slots:
+    void viewportHistory() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto line = w.findChild<QLineEdit *>("command.input");
+        auto c = w.findChild<QWidget *>("canvas");
+        auto status = w.findChild<QLabel *>("view.coordinates");
+        line->setFocus();
+        for (auto t : {"L", "0,0", "20,20"}) {
+            line->setText(t);
+            QTest::keyClick(line, Qt::Key_Return);
+        }
+        line->setText("draft");
+        QTest::keyClick(line, Qt::Key_Up);
+        QCOMPARE(line->text(), "20,20");
+        QTest::keyClick(line, Qt::Key_Down);
+        QCOMPARE(line->text(), "draft");
+        auto original = status->text();
+        w.findChild<QAction *>("view.zoomWindow")->trigger();
+        auto middle = c->rect().center();
+        QTest::mousePress(c, Qt::LeftButton, {}, middle - QPoint(60, 60));
+        QTest::mouseRelease(c, Qt::LeftButton, {}, middle + QPoint(60, 60));
+        QVERIFY(original != status->text());
+        w.findChild<QAction *>("view.previous")->trigger();
+        QVERIFY(status->text().endsWith("4 px/mm"));
+        QCOMPARE(w.findChild<QListWidget *>("entities.list")->count(), 1);
+    }
+    void selectionAndGrips() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        auto list = w.findChild<QListWidget *>("entities.list");
+        auto props = w.findChild<QPlainTextEdit *>("properties");
+        auto c = w.findChild<QWidget *>("canvas");
+        auto enter = [&](QString text) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        };
+        for (auto text : {"L", "20,30", "60,30", "C", "40,30", "3"})
+            enter(text);
+        auto at = [&](int x, int y) { return QPoint(c->width() / 2 + x, c->height() / 2 + y); };
+        auto drag = [&](QPoint a, QPoint b) {
+            QTest::mousePress(c, Qt::LeftButton, {}, a);
+            QTest::mouseMove(c, b);
+            QTest::mouseRelease(c, Qt::LeftButton, {}, b);
+        };
+        drag(at(-30, -30), at(30, 30));
+        QCOMPARE(list->selectedItems().size(), 1);
+        QVERIFY(props->toPlainText().contains("circle"));
+        drag(at(30, 30), at(-30, -30));
+        QCOMPARE(list->selectedItems().size(), 2);
+        QTest::mouseClick(c, Qt::LeftButton, {}, at(-60, 0));
+        QCOMPARE(list->selectedItems().size(), 1);
+        drag(at(-80, 0), at(-80, 40));
+        auto args = QJsonDocument::fromJson(props->toPlainText().toUtf8()).object();
+        QVERIFY(std::abs(args["start"].toArray().last().toDouble() - 20) < .2);
+        w.findChild<QAction *>("history.undo")->trigger();
+        list->setCurrentRow(0);
+        QTRY_VERIFY(props->toPlainText().contains("30"));
+        enter("P");
+        w.findChild<QAction *>("override.midpoint")->trigger();
+        QTest::mouseClick(c, Qt::LeftButton, {}, at(3, 2));
+        list->setCurrentRow(2);
+        QTRY_COMPARE(
+            QJsonDocument::fromJson(props->toPlainText().toUtf8()).object()["position"].toArray(),
+            (cad::Arr{40, 30}));
+    }
+    void localCoordinates() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        auto props = w.findChild<QPlainTextEdit *>("properties");
+        QTimer::singleShot(0, &w, [&] {
+            auto d = w.findChild<QDialog *>("palette");
+            d->findChild<QPushButton *>("palette.apply")->click();
+            if (d->isVisible())
+                d->reject();
+        });
+        w.findChild<QAction *>("ucs.define")->trigger();
+        for (auto text : {"L", "0,0", "@5<0"}) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        w.findChild<QListWidget *>("entities.list")->setCurrentRow(0);
+        QTRY_COMPARE(
+            QJsonDocument::fromJson(props->toPlainText().toUtf8()).object()["end"].toArray(),
+            (cad::Arr{10, 25}));
+    }
+    void keyboardLookup() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto text : {"L", "0,0", "10,0"}) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        QTimer::singleShot(0, &w, [&] {
+            auto d = w.findChild<QDialog *>("palette");
+            d->findChild<QLineEdit *>("palette.entity")->setText("e1");
+            d->findChild<QLineEdit *>("palette.columns")->setText("210");
+            d->findChild<QLineEdit *>("palette.rows")->setText("1");
+            d->findChild<QPushButton *>("palette.apply")->click();
+            if (d->isVisible())
+                d->reject();
+        });
+        w.findChild<QAction *>("modify.array")->trigger();
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QCOMPARE(list->count(), 200);
+        auto search = w.findChild<QLineEdit *>("entities.filter");
+        auto accessible = QAccessible::queryAccessibleInterface(search);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->role(), QAccessible::EditableText);
+        QVERIFY(!accessible->text(QAccessible::Name).isEmpty());
+        w.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&w));
+        QTest::keyClick(&w, Qt::Key_E, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(search->hasFocus());
+        QTest::keyClicks(search, "e210");
+        QCOMPARE(list->count(), 1);
+        QTest::keyClick(search, Qt::Key_Return);
+        auto props = w.findChild<QPlainTextEdit *>("properties");
+        QTRY_VERIFY(props->toPlainText().contains("e210"));
+        search->setText("e1");
+        QCOMPARE(list->count(), 1);
+    }
+    void editSelection() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto text : {"L", "0,0", "10,0", "C", "50,20", "4"}) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        auto list = w.findChild<QListWidget *>("entities.list");
+        auto properties = w.findChild<QPlainTextEdit *>("properties");
+        QCOMPARE(list->count(), 2);
+        list->selectAll();
+        QTRY_VERIFY(properties->toPlainText().contains("Mixed"));
+        QTimer::singleShot(0, &w, [&] {
+            if (auto d = w.findChild<QInputDialog *>()) {
+                d->setTextValue("6,2");
+                d->accept();
+            }
+        });
+        w.findChild<QPushButton *>("modify.move")->click();
+        auto point = [&](int row, QString key, double expected) {
+            list->setCurrentRow(row, QItemSelectionModel::ClearAndSelect);
+            QTRY_COMPARE(QJsonDocument::fromJson(properties->toPlainText().toUtf8())
+                             .object()[key]
+                             .toArray()
+                             .first()
+                             .toDouble(-99),
+                         expected);
+        };
+        point(0, "start", 6);
+        point(1, "center", 56);
+        w.findChild<QAction *>("history.undo")->trigger();
+        point(0, "start", 0);
+        point(1, "center", 50);
+    }
+    void precisionPicks() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        auto viewport = w.findChild<QWidget *>("canvas");
+        auto enter = [&](QString text) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        };
+        for (auto text : {"L", "20,30", "60,30", "L", "35,10", "35,50", "C", "55,14", "6"})
+            enter(text);
+        auto list = w.findChild<QListWidget *>("entities.list");
+        auto properties = w.findChild<QPlainTextEdit *>("properties");
+        auto pick = [&](int x, int y, double u, double v) {
+            enter("P");
+            QTest::mouseClick(viewport, Qt::LeftButton, {},
+                              QPoint(viewport->width() / 2 + x, viewport->height() / 2 + y));
+            list->setCurrentRow(list->count() - 1);
+            QTRY_COMPARE(QJsonDocument::fromJson(properties->toPlainText().toUtf8())
+                             .object()["position"]
+                             .toArray(),
+                         (cad::Arr{u, v}));
+        };
+        pick(3, 2, 40, 30);
+        pick(-18, 3, 35, 30);
+        pick(64, 66, 55, 14);
+        w.findChild<QAction *>("snap.toggle")->trigger();
+        w.findChild<QAction *>("snap.grid")->trigger();
+        pick(35, 37, 50, 20);
+    }
+    void palette() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto text : {"PL", "0,0", "@20,0", "@0,10", "close"}) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QCOMPARE(list->count(), 1);
+        QTimer::singleShot(0, &w, [&] {
+            auto dialog = w.findChild<QDialog *>("palette");
+            if (!dialog)
+                return;
+            auto search = dialog->findChild<QLineEdit *>("palette.search");
+            search->setText("draw.slot");
+            QTest::keyClick(search, Qt::Key_Return);
+            QVERIFY(dialog->isVisible());
+            QCOMPARE(list->count(), 1);
+            auto width = dialog->findChild<QLineEdit *>("palette.width");
+            if (!width) {
+                dialog->reject();
+                return;
+            }
+            width->setText("0");
+            dialog->findChild<QPushButton *>("palette.validate")->click();
+            auto error = dialog->findChild<QLabel *>("palette.result")->text();
+            width->setText("4");
+            dialog->findChild<QPushButton *>("palette.validate")->click();
+            QVERIFY(!dialog->findChild<QLabel *>("palette.preview")->pixmap().isNull());
+            QCOMPARE(list->count(), 1);
+            dialog->findChild<QPushButton *>("palette.apply")->click();
+            QVERIFY2(error.contains("DEGENERATE_GEOMETRY"), qPrintable(error));
+        });
+        QTimer::singleShot(2000, &w, [&] {
+            if (auto d = w.findChild<QDialog *>("palette"))
+                d->reject();
+        });
+        QTest::keyClick(&w, Qt::Key_K, Qt::ControlModifier);
+        QCOMPARE(list->count(), 2);
+        QVERIFY(list->item(1)->text().contains("polyline"));
+    }
+    void plate() {
+        cad::Window w;
+        w.resize(1360, 860);
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto value : {"REC", "0,0", "100,60", "C", "10,10", "3", "C", "90,10", "3", "C",
+                           "90,50", "3", "C", "10,50", "3"}) {
+            input->setText(value);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QCOMPARE(list->count(), 5);
+        auto map = cad::resources().value("cadapp://ui/map").toObject();
+        for (auto id : map.keys())
+            QVERIFY2(w.findChild<QObject *>(id), qPrintable(id));
+        list->setCurrentRow(4);
+        w.findChild<QAction *>("view.fit")->trigger();
+        auto properties = w.findChild<QPlainTextEdit *>("properties");
+        QTRY_VERIFY(properties->toPlainText().contains("radius"));
+        w.findChild<QPushButton *>("guide.start")->click();
+        auto annotate = [&](QString action, int source, QString position) {
+            list->setCurrentRow(source);
+            QTimer::singleShot(0, &w, [&] {
+                auto dialog = w.findChild<QDialog *>("palette");
+                if (!dialog)
+                    return;
+                if (auto edit = dialog->findChild<QLineEdit *>("palette.position"))
+                    edit->setText(position);
+                if (auto edit = dialog->findChild<QLineEdit *>("palette.holes"))
+                    edit->setText(R"(["e2","e3","e4","e5"])");
+                if (auto edit = dialog->findChild<QLineEdit *>("palette.height"))
+                    edit->setText("4");
+                dialog->findChild<QPushButton *>("palette.apply")->click();
+                if (dialog->isVisible())
+                    dialog->reject();
+            });
+            auto count = list->count();
+            w.findChild<QAction *>(action)->trigger();
+            QCOMPARE(list->count(), count + 1);
+        };
+        annotate("draw.hatch", 0, {});
+        annotate("annotate.dimension.horizontal", 0, "[50,-10]");
+        annotate("annotate.dimension.vertical", 0, "[-12,30]");
+        annotate("annotate.dimension.diameter", 3, "[100,65]");
+        annotate("draw.text", 0, "[20,68]");
+        list->setCurrentRow(3);
+        QTRY_VERIFY(properties->toPlainText().contains("radius"));
+        w.findChild<QAction *>("view.fit")->trigger();
+        if (qEnvironmentVariableIsSet("CAD_SCREENSHOT"))
+            QVERIFY(w.grab().save(qEnvironmentVariable("CAD_SCREENSHOT")));
+        bool opened = false;
+        QTimer::singleShot(80, &w, [&] {
+            if (auto dialog = w.findChild<QDialog *>("print.preview")) {
+                opened = dialog->isVisible() && dialog->findChild<QPushButton *>("print.submit");
+                dialog->reject();
+            }
+        });
+        w.findChild<QAction *>("file.print")->trigger();
+        QVERIFY(opened);
+        auto lock = w.findChild<QCheckBox *>("layer.locked");
+        QVERIFY(lock);
+        lock->click();
+        QCOMPARE(list->count(), 10);
+        for (auto value : {"L", "0,0", "10,10"}) {
+            input->setText(value);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        QCOMPARE(list->count(), 10);
+        QVERIFY(w.findChild<QTextBrowser *>("automation.instructions")
+                    ->toPlainText()
+                    .contains("LOCKED_LAYER"));
+    }
+    void drawing() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto input = w.findChild<QLineEdit *>("command.input");
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QVERIFY(input && list);
+        auto enter = [&](QString text) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        };
+        enter("L");
+        enter("0,0");
+        QTest::keyClick(input, Qt::Key_Escape);
+        QCOMPARE(list->count(), 0);
+        enter("L");
+        enter("0,0");
+        enter("30,40");
+        QCOMPARE(list->count(), 1);
+        enter("C");
+        enter("10,10");
+        enter("0");
+        QCOMPARE(list->count(), 1);
+        enter("5");
+        QCOMPARE(list->count(), 2);
+        list->setCurrentRow(1);
+        auto properties = w.findChild<QPlainTextEdit *>("properties");
+        QVERIFY(properties);
+        QTRY_VERIFY(properties->toPlainText().contains("radius"));
+        auto data = QJsonDocument::fromJson(properties->toPlainText().toUtf8()).object();
+        QCOMPARE(data["radius"].toDouble(), 5.);
+        w.findChild<QAction *>("history.undo")->trigger();
+        QCOMPARE(list->count(), 1);
+        w.findChild<QAction *>("history.redo")->trigger();
+        QCOMPARE(list->count(), 2);
+        enter("REC");
+        enter("0,0");
+        enter("@10cm,50");
+        QCOMPARE(list->count(), 3);
+        enter("P");
+        enter("1in,0");
+        enter("A");
+        enter("0,0");
+        enter("3,-4");
+        enter("3,4");
+        QCOMPARE(list->count(), 5);
+    }
+    void attachment() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto button = [&](QString id) { return w.findChild<QPushButton *>("connection." + id); };
+        button("start")->click();
+        button("copy")->click();
+        auto config = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
+        auto client = config["mcpServers"].toObject()["commonscad"].toObject();
+        QProcess mcp;
+        QStringList arguments;
+        for (auto arg : client["args"].toArray())
+            arguments.append(arg.toString());
+        mcp.start(client["command"].toString(), arguments);
+        QVERIFY(mcp.waitForStarted());
+        QTRY_VERIFY(button("edit")->isEnabled());
+        button("edit")->click();
+        mcp.write(
+            R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})"
+            "\n");
+        QTRY_VERIFY(mcp.canReadLine());
+        QVERIFY(mcp.readLine().contains("serverInfo"));
+        mcp.write(R"({"jsonrpc":"2.0","method":"notifications/initialized"})"
+                  "\n");
+        QByteArray request =
+            R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"cad_execute","arguments":{"api":1,"doc":"d1","baseRev":0,"requestId":"r","mode":"commit","command":"draw.line","args":{"start":[0,0],"end":[30,40]}}}})"
+            "\n";
+        mcp.write(request);
+        QTRY_VERIFY(mcp.canReadLine());
+        QVERIFY(mcp.readLine().contains("entityId"));
+        QCOMPARE(w.findChild<QListWidget *>("entities.list")->count(), 1);
+        button("stop")->click();
+        mcp.write(
+            R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cad_query","arguments":{"api":1,"doc":"d1","query":"summary"}}})"
+            "\n");
+        QTRY_VERIFY(mcp.canReadLine());
+        QVERIFY(mcp.readLine().contains("PERMISSION_DENIED"));
+        mcp.closeWriteChannel();
+        QVERIFY(mcp.waitForFinished());
+    }
+    void discovery() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto card = w.findChild<QTextBrowser *>("automation.instructions");
+        QVERIFY(card);
+        QCOMPARE(card->toPlainText(), cad::guide());
+        QTest::keyClick(&w, Qt::Key_F1);
+        QVERIFY(card->toPlainText().contains("mm"));
+    }
+};
+QTEST_MAIN(Ui)
+#include "ui.moc"

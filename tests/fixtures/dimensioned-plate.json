@@ -1,0 +1,137 @@
+{
+  "api": 1,
+  "doc": "d1",
+  "baseRev": 0,
+  "requestId": "plate",
+  "mode": "commit",
+  "commands": [
+    {
+      "as": "outline",
+      "command": "draw.rectangle",
+      "args": {
+        "min": [
+          0,
+          0
+        ],
+        "max": [
+          100,
+          60
+        ]
+      }
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          10,
+          10
+        ],
+        "radius": 3
+      },
+      "as": "hole0"
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          90,
+          10
+        ],
+        "radius": 3
+      },
+      "as": "hole1"
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          90,
+          50
+        ],
+        "radius": 3
+      },
+      "as": "hole2"
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          10,
+          50
+        ],
+        "radius": 3
+      },
+      "as": "hole3"
+    },
+    {
+      "command": "draw.hatch",
+      "args": {
+        "entity": {
+          "ref": "outline.entityId"
+        },
+        "holes": [
+          {
+            "ref": "hole0.entityId"
+          },
+          {
+            "ref": "hole1.entityId"
+          },
+          {
+            "ref": "hole2.entityId"
+          },
+          {
+            "ref": "hole3.entityId"
+          }
+        ],
+        "pattern": "section"
+      }
+    },
+    {
+      "command": "annotate.dimension.horizontal",
+      "args": {
+        "entity": {
+          "ref": "outline.entityId"
+        },
+        "position": [
+          50,
+          -10
+        ]
+      }
+    },
+    {
+      "command": "annotate.dimension.vertical",
+      "args": {
+        "entity": {
+          "ref": "outline.entityId"
+        },
+        "position": [
+          -12,
+          30
+        ]
+      }
+    },
+    {
+      "command": "annotate.dimension.diameter",
+      "args": {
+        "entity": {
+          "ref": "hole2.entityId"
+        },
+        "position": [
+          100,
+          65
+        ]
+      }
+    },
+    {
+      "command": "draw.text",
+      "args": {
+        "text": "PLATE 100 × 60",
+        "height": 4,
+        "position": [
+          20,
+          68
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+name: Draft release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  packages:
+    uses: ./.github/workflows/ci.yml
+  draft:
+    needs: packages
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: unsigned-*-${{ github.sha }}
+          merge-multiple: true
+          path: dist
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]
+          v="${BASH_REMATCH[1]}"
+          grep -F "project(CommonsCAD VERSION $v LANGUAGES" CMakeLists.txt
+          grep -Fx "## $v" CHANGELOG.md
+          cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.txt
+          cd dist
+          sha256sum cadapp-"$v"-{windows-x64-setup.exe,windows-x64-portable.zip,macos-arm64.dmg,macos-x64.dmg} THIRD_PARTY_NOTICES.txt > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --prerelease --title "$GITHUB_REF_NAME unsigned development build" --notes-file ../CHANGELOG.md ./*

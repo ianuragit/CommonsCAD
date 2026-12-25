@@ -1,0 +1,15 @@
+# Development milestones
+
+See the [acceptance ledger](docs/requirements.md) for test coverage and open gates. All planned engineering and integration requirements remain in scope for 1.0.
+
+| Stage | Status | Remaining work |
+|---|---|---|
+| M0 | Local shell, CLI/MCP discovery and CI definitions | Native matrix builds, package validation, license decision |
+| M1 | Shared analytical model, history, native files, scoped sessions, live edits | Platform verification, IPC hardening, cancellation and conflict handling |
+| M2 | Numeric and chained drawing, named coordinates, precision controls, acquisition and snap cycling, grip edits, window selection, layer order and isolation, visual previews | Full precision and selection matrix, native accessibility and high-DPI validation |
+| M3 | Analytical profiles, rational curves, transforms, join, align, endpoint edits, tangent fillets, polyline offsets, groups, named views, arrays, nested block operations, clipboard, bracket and plan fixtures | Interior polyline trimming, further arc join cases, block attributes, symbol library and more topology cases |
+| M4 | Multiline text, display formatting, leaders, measured dimensions, center marks, callouts, associative section and solid fills | Shared style libraries, baseline and continued chains, arbitrary angle references, generalized loops and islands, hatch editor, detailed symbol and tolerance options |
+| M5 | Scoped file operations, model exports, planar DXF and stroked SVG subsets, named sheets, multi-viewport PDF, Qt print preview | See [interchange](docs/file-format.md) for DXF limits. Additional SVG features, detailed loss review, layout editing controls, plot styles and printer QA remain open |
+| M6 | Primitive drivers, unit-checked expressions, acyclic directed geometric relations, lock checks and rollback | Simultaneous component solver, additional relations, rank and conflict analysis, graphical constraint tools |
+| M7 | Snapshot recovery, native save conflict checks, local client tests, measured context and raster canvas workloads | IPC and path review, continuous fuzzing, interactive timing, cancellation, native accessibility and additional client tests |
+| M8 | Package scripts and draft workflow | Native Actions runs, clean installations, signing decision, source and notice audit and release review |

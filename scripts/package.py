@@ -1,0 +1,57 @@
+"""Stage native Qt runtime, smoke-test installed programs and package the staged tree."""
+from pathlib import Path
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+def run(*args):
+    subprocess.run(args, check=True, timeout=300)
+
+stage = Path("stage/release").resolve()
+dist = Path("dist").resolve()
+dist.mkdir(exist_ok=True)
+version = re.search(r"project\(CommonsCAD VERSION ([\d.]+)", Path("CMakeLists.txt").read_text())[1]
+platform = sys.argv[1]
+name = f"cadapp-{version}-{platform}"
+app = stage / "cadapp.app"
+windows = platform == "windows-x64"
+binary = stage if windows else app / "Contents/MacOS"
+if windows:
+    run("windeployqt", "--release", "--compiler-runtime", "--include-plugins", "qoffscreen",
+        *stage.glob("cadapp*.exe"))
+    if not (stage / "platforms/qoffscreen.dll").is_file():
+        raise RuntimeError("Qt offscreen platform missing from the Windows package")
+else:
+    # The CLI and MCP plot without a window. Stage that platform before dependency rewriting.
+    plugins = Path(subprocess.check_output(["qmake", "-query", "QT_INSTALL_PLUGINS"],
+                                           text=True).strip())
+    offscreen = app / "Contents/PlugIns/platforms/libqoffscreen.dylib"
+    offscreen.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(plugins / "platforms" / offscreen.name, offscreen)
+    run("macdeployqt", app, f"-executable={offscreen}", *[f"-executable={binary / x}" for x in ("cadapp-cli", "cadapp-mcp")],
+        "-always-overwrite", "-codesign=-")
+    for exe in binary.glob("cadapp*"):
+        run("otool", "-L", exe)
+        run("lipo", "-verify_arch", "arm64" if platform.endswith("arm64") else "x86_64", exe)
+    run("codesign", "--verify", "--deep", "--strict", app)
+for key in ("QT_PLUGIN_PATH", "DYLD_LIBRARY_PATH", "QML2_IMPORT_PATH"):
+    os.environ.pop(key, None)
+os.environ["PATH"] = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep)
+                                     if "qt" not in p.lower())
+run(binary / ("cadapp.exe" if windows else "cadapp"), "-platform", "offscreen", "--smoke")
+run(sys.executable, "tests/protocol/check.py", binary)
+run(sys.executable, "tests/benchmarks/context.py", binary, "--tokens")
+if windows:
+    shutil.make_archive(str(dist / (name+"-portable")), "zip", stage)
+    files = sorted(stage.rglob("*"), reverse=True)
+    with open("packaging/windows/remove-files.nsh","w", encoding="utf-8-sig") as script:
+        for path in files:
+            command = "Delete" if path.is_file() else "RMDir"
+            script.write(f'{command} "$INSTDIR\\{path.relative_to(stage)}"\n')
+    run(r"C:\Program Files (x86)\NSIS\makensis.exe", f"/DPACKAGE={name}", "packaging/windows/setup.nsi")
+else:
+    (stage / "Applications").symlink_to("/Applications")
+    run("hdiutil", "create", "-volname", "CommonsCAD", "-srcfolder", stage,
+        "-format", "UDZO", dist / (name+".dmg"))

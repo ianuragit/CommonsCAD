@@ -1,0 +1,27 @@
+#pragma once
+#include "automation/service.h"
+#include <QDialog>
+#include <functional>
+class QListWidget;
+class QFormLayout;
+class QLabel;
+namespace cad {
+class Palette : public QDialog {
+    QListWidget *choices;
+    QFormLayout *fields;
+    QLabel *guide, *feedback, *previewImage;
+    QString selection, layer;
+    int revision;
+    Obj activeLayer;
+    QStringList selectedIds;
+    std::function<Obj(Obj)> run;
+    void populate();
+    void keyPressEvent(QKeyEvent *event) override;
+    void apply(bool preview);
+
+  public:
+    void showPreview(const Document &model, const std::vector<Entity> &items);
+    Palette(QWidget *parent, QString selected, QString layer, int revision,
+            std::function<Obj(Obj)> run, QString command, Obj layerData, QStringList ids);
+};
+} // namespace cad

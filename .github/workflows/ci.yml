@@ -1,0 +1,82 @@
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, target: windows-x64, kit: win64_msvc2022_64}
+          - {os: macos-15, target: macos-arm64, kit: clang_64}
+          - {os: macos-15-intel, target: macos-x64, kit: clang_64}
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '14.0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756
+        with: {arch: x64}
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with:
+          version: '6.8.2'
+          arch: ${{ matrix.kit }}
+          cache: true
+          cache-key-prefix: qt-${{ matrix.target }}-${{ hashFiles('CMakeLists.txt') }}
+      - run: cmake --preset release
+      - run: cmake --build --preset release --parallel 3
+      - run: ctest --preset release
+      - run: cmake --install build/release
+      - run: npm ci --prefix tests/benchmarks --ignore-scripts --no-audit --no-fund
+      - run: python3 scripts/package.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: unsigned-${{ matrix.target }}-${{ github.sha }}
+          path: dist/*
+          if-no-files-found: error
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: logs-${{ matrix.target }}-${{ github.sha }}
+          path: build/release/Testing/Temporary/
+  sanitizer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with: {version: '6.8.2'}
+      - run: pipx run --spec clang-format==19.1.7 clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')
+      - run: cmake --preset sanitize && cmake --build --preset sanitize --parallel 3
+      - run: ctest --preset sanitize
+  installed:
+    needs: native
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, target: windows-x64}
+          - {os: macos-15, target: macos-arm64}
+          - {os: macos-15-intel, target: macos-x64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: unsigned-${{ matrix.target }}-${{ github.sha }}
+          path: dist
+      - run: python3 scripts/package_smoke.py --artifact ${{ matrix.target }}
+        env:
+          CAD_RUNNER_TYPE: ${{ runner.environment }}

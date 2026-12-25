@@ -1,0 +1,61 @@
+# Local test evidence
+
+The development setup uses Debian 13 x64, GCC 14.2, CMake 3.31.6, Ninja, Qt 6.8.2 and Catch2 3.7.1. Run the commands in [build](build.md) and inspect CTest output. Tests are grouped by executable and harness.
+
+| Group | Representative checks |
+|---|---|
+| core | Geometry, wrapping arcs, tangent and overlapping intersections, ordered spatial hits, round trips, atomic batches, stale and duplicate requests, layer lock and history limits |
+| ui | Numeric drafting, selection, lock errors, UI map, help and approval of a local MCP process followed by revocation |
+| protocol | Initialization, resources, schema drift, command examples, actual CLI/MCP binaries, file grants, stale cursors and invalid input |
+| context | 100,000-line fixture, projection, paging, verified translation, journal and wire sizes |
+
+The repository screenshot is captured from the offscreen Qt plate test. Set CAD_SCREENSHOT to a writable PNG destination when running the ui test to refresh it. Native OS accessibility, high-DPI behavior, packaging, signing, clean-machine installation, third-party MCP applications and full 1.0 coverage remain unverified. Review [requirements](requirements.md) for outstanding cases.
+
+Use `python3 tests/protocol/interchange.py build/release` for independent DXF and PDF checks. The Linux run used ezdxf 1.4.5 to write both R2000 and R2013 fixtures. Each returned six entity types with zero audit errors or fixes. PyMuPDF 1.26.6 measured a 100 mm segment at 283.464554 PDF points at full scale and 141.732275 at half scale. The digital tolerance is 0.1 point. No printer hardware was involved.
+
+The desktop suite builds a plate including four holes, linked linear and diameter labels, hatch and text. It tests palette error recovery, precision picks, multi-selection movement and one-step undo. A separate Linux keyboard trial created a 12 mm wide slot from [0,0] to [80,0] and inspected its exact vertices through the desktop accessibility tree. Platform-specific client and installer tests remain open.
+
+The protocol harness invokes every registered preview through both the CLI JSON-RPC server and the MCP process. It compares the structured replies on equivalent fixtures. The [command table](automation/commands.md), offline resources and schemas are checked for drift. Refresh them with `python3 tests/protocol/check.py build/dev --generate` when the registry changes. The Qt accessibility test checks the search role and name, opens the filter with Ctrl+Shift+E and reads e210 beyond the first 200 rows.
+
+## Reproduce the Linux checks
+
+Run from the source root with the toolchain and optional verification dependencies installed. No account, credentials or running desktop session are needed.
+
+```sh
+set -e
+for preset in dev release sanitize
+do
+    cmake --preset "$preset"
+    cmake --build --preset "$preset" --parallel 4
+    ctest --preset "$preset" --output-on-failure
+done
+cmake --install build/release
+stage/release/cadapp --smoke -platform offscreen
+python3 tests/protocol/check.py stage/release
+python3 tests/protocol/interchange.py stage/release
+npm ci --prefix tests/benchmarks --ignore-scripts
+python3 tests/benchmarks/context.py stage/release --tokens
+```
+
+For an independent stdio client, install the optional Python MCP SDK 1.29.0 and run `python3 tests/protocol/client.py stage/release`. On Linux x64 the SDK negotiated protocol 2025-06-18, listed eight tools, read the guide resource, drew and measured the plate and saved ten entities. This covers one SDK and transport.
+
+## Additional Linux checks
+
+The bracket and floor-plan fixtures run in independent headless sessions. Tests check the L profile's 3,200 mm² signed area and 360 mm perimeter, the bores, a 24 m² plan, two transformed door lengths and undo. The core suite tests linked length updates, invalid units, division by zero, cycle detection, locked dependencies, concurrent native writers, external deletion and malformed settings. A Qt test opens preview for the plate and cancels without invoking the printer. The 12 Qt cases also ran with QT_SCALE_FACTOR=1.5 using the offscreen platform.
+
+The [shop sheet](../examples/Bracket.cad2d) combines curves, a block reference, notes on a second layer, linked bore diameters, a hatch with two holes and two views at different scales. The integration test regenerates the example from tests/fixtures/shop-sheet.json and compares layers, geometry, settings and block definitions. Editing Bore to 10 mm updates both circles, the callout and the hatch area to 3,200 − 50π mm². Independent PDF text extraction checks that both sheets retain the specified ±0.05 mm deviation.
+
+The multi-sheet fixture serializes two locked viewports, reloads them in the CLI and plots landscape and portrait pages. PyMuPDF measured 283.464600 and 141.732269 points on those pages. The SVG fixture checks physical coordinates, inherited strokes, transforms, curve controls and rejection of active or ambiguous content.
+
+## Canvas workload
+
+Run `build/release/canvas_benchmark -platform offscreen` for the same workload as the release canvas test. It writes native grids of 10,000 and 100,000 unit diagonal segments at 2 mm spacing. Each drawing is loaded from a temporary file and fitted to a 1280 × 800 Qt raster image. After the first render, the test dispatches eight alternating wheel zooms interleaved with sixteen middle-button moves and measures through each synchronous render. Fixture construction is excluded.
+
+One Debian x64 run on a shared AMD EPYC 9V74 host with a four-CPU quota, 32 GiB memory limit, GCC 14.2 and Qt 6.8.2 gave the following figures. Timing varies with system load.
+
+| Lines | Load (ms) | Load through first image (ms) | Median event through render (ms) | p95 (ms) |
+|---:|---:|---:|---:|---:|
+| 10,000 | 101 | 107 | 3.91 | 4.44 |
+| 100,000 | 1,478 | 1,530 | 34.75 | 38.35 |
+
+The test exercises the canvas without the main window docks or a display compositor. Actual input-to-present latency and sustained interactive frame rates on the specified reference hardware remain unverified.

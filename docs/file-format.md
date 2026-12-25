@@ -1,0 +1,46 @@
+# Native drawing draft 1
+
+A .cad2d file is a UTF-8 JSON object, limited to 32 MiB. It contains format CommonsCAD, schemaVersion 1, applicationVersion, documentId (UUID), units mm, layers and geometry. Files with omitted layers default to visible unlocked layer 0. Layer keys are names up to 48 printable characters. Each layer has visible and locked flags. A drawing must contain layer 0 and may have up to 128 layers.
+
+Geometry is an ordered array of at most 100,000 objects with ascending stable IDs e1 through e1000000000, a type, a layer name (default 0) and numeric parameters. A point uses a position pair. An arc uses center, radius, startAngle and sweep, with angles in radians and positive sweep less than one turn. A line uses start and end pairs, a circle uses center and radius, and a rectangle uses min and max pairs. Dimensions are in mm. See [tools](tools.md) and [model limits](architecture.md). Native storage keeps doubles separate from display formatting. The loader rejects unknown types, fields, unsupported versions and invalid geometry. Native storage currently omits undo history, session credentials and selections.
+
+Save as uses QSaveFile. A headless output grant writes a temporary file in the destination directory and renames to a new file. Keep independent copies. The desktop tracks the digest of the last native file opened or saved. A change or deletion blocks replacement. A short-lived write lock serializes cooperating desktop writers. Save a copy and compare externally after a conflict. Uncooperative writers can still race the final replacement. Migration remains open.
+
+The [structural schema](file-format.schema.json) is derived from the drawing commands. The loader also validates ordering, layer references, model bounds and degeneracy. An arc uses startAngle between −2π and 2π. The GUI derives its end angle from the direction of the final pick.
+
+A complete layer style adds frozen, printable, color (#RRGGBB), pattern, lineweight and opacity. A polyline uses vertices, closed and bulges. Ellipses store center, radii, rotation and parameter interval. Rational splines store degree, knots, controls and weights. Rays and infinite lines store start and direction point end. Text has a position and height. Dimensions store a source entity ID and label position. A hatch has an outer ID, hole IDs and pattern. References point to earlier IDs. The loader recomputes derived annotation values. A constraints object on an entity holds named numeric drivers. The loader checks the geometry against them before accepting the document.
+
+## Desktop recovery
+
+The desktop takes a snapshot of a changed drawing every five minutes by default. Configure 1–60 minutes under File. Snapshots live under recovery in the local application data directory. They contain the drawing and should be protected like the original. A lock excludes active windows. At startup choose to recover a timestamped snapshot, defer or discard. A recovered file opens as unsaved. Save As or explicit discard clears the active snapshot. Recovery is separate from the original drawing and from headless sessions.
+
+## Interchange limits
+
+| Format | Read | Write |
+|---|---|---|
+| ASCII DXF R2000 and R2013 | Model geometry from ENTITIES, positive world Z normal, zero elevation and thickness | Millimetres at model scale. R2013 by default, CLI also offers R2000 |
+| DXF entities | POINT, LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE with signed bulges | Same six types plus rectangle as closed LWPOLYLINE |
+| Units and layers | Explicit $INSUNITS of 1, 4, 5 or 6 for inch, mm, cm or m. ASCII layer names. Model geometry only | Entity layer names. Only default layer properties accepted |
+| PDF | No | Vector model view or ordered named sheets with clipped viewports |
+| SVG | Restricted stroked profiles with physical dimensions | Vector model view, visible printable layers, automatic bounds with 10 mm margins |
+| PNG | No | Same view, 36–1200 dpi, maximum 32 million pixels |
+
+DXF import replaces the drawing after validation. Source IDs, tables, style overrides, metadata, layouts and non-entity sections are excluded. Review the source independently before conversion. Unsupported entities, non-planar data, unitless input and invalid counts fail import. R12 remains unverified. The in-tree adapter is a limited geometry converter. No external reference is fetched. Native files preserve constraints and links. DXF export refuses unsupported content including annotations, drivers and custom layer styles. A full loss report and import preview remain open.
+
+Run `python3 tests/protocol/interchange.py build/release` after installing the optional verification dependencies listed in the notices. It creates independent fixtures, audits them on return and measures PDF segments at two scales.
+
+The optional drafting object contains a permutation of all layer names in order, isolated (empty for none), active (World by default), and up to 32 named frames with origin and angle. Frame names are unique and sorted in native output. Existing files without drafting settings open with World coordinates and deterministic layer order.
+
+The optional blocks dictionary contains up to 128 named base points and member lists. A block reference stores name, position, positive scale and rotation angle. Resolution limits include 16 levels, 1,024 parts per instance and 100,000 member visits across placed instances. The loader rejects missing and cyclic definitions. Resolved world parts are derived.
+
+The drafting object can also hold up to 16 layouts of up to eight viewports, and a network with parameters, geometric links and expression bindings. See the structural schema for fields. The native loader checks viewport placement, layer names and constraint residuals. The DXF subset cannot represent sheets, blocks or expression networks and refuses to export these drawings. A PDF is a presentation copy.
+
+## SVG import
+
+Open a .svg file or use `cadapp-cli convert profiles.svg profiles.cad2d`. Supply an SVG namespace, explicit positive width and height in mm and a four-number viewBox. The reader centers the viewBox using the smaller uniform scale, maps page bottom left to world zero and reverses Y. Geometry outside the viewBox is retained. Groups and elements support translate, rotate and positive uniform scale, with at most 16 operations per transform and 24 levels of nesting.
+
+Use explicit #RRGGBB strokes and fill="none" for profiles. Stroke width is in source user units and maps to a paper lineweight from 0.01 through 10 mm after scaling. The importer creates layers by stroke color and width. It reads line, circle, ellipse, square-cornered rect, polyline and polygon. Paths support absolute or relative M, L, H, V, Q, C and Z. Segments become separate line and polynomial spline entities, preserving Bézier controls. Group hierarchy and source IDs are discarded.
+
+The XML reader rejects document types, processing instructions, scripts, images, CSS, text, references, other attributes, unsupported transforms and unsupported path operators. Review the conversion warning and retain the original SVG. This profile does not cover every feature emitted by the separate Qt SVG exporter.
+
+The optional drafting.groups array holds up to 128 named sets of distinct, existing entity IDs. Drafting views store up to 64 named world centers with display scales in logical pixels per millimetre. DXF export refuses documents containing either collection to prevent silent loss.

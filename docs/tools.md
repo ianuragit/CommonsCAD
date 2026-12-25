@@ -1,0 +1,103 @@
+# Drafting
+
+Choose a tool from Draw, or focus the command field with Ctrl+L. Enter one value per prompt. A point uses x,y with a decimal point. Length suffixes are mm, cm, m, in and ft. For the second point use @dx,dy or @distance<degrees. Angles increase counterclockwise. Explicit values take precedence over snaps. Esc cancels. F1 shows the current step. On macOS use the native Command equivalent for Ctrl shortcuts.
+
+| Control | Command | Input and result |
+|---|---|---|
+| P | draw.point | Position x,y. |
+| A | draw.arc | Center, start and end direction. The radius comes from the start and the sweep is counterclockwise. |
+| L | draw.line | Start and distinct end. Selectable finite segment. |
+| C | draw.circle | Center and rim or positive radius. |
+| REC | draw.rectangle | Two opposite corners. Axis-aligned closed rectangle with positive width and height. |
+| New layer, Visible, Locked | layer.set | A name and visibility and lock flags. Select the active layer before drawing. |
+| Move selected | modify.move | Select one primitive, then enter dx,dy in mm. Locked targets reject changes. |
+
+Wheel zooms about the pointer. Middle drag pans. Ctrl+0 fits the drawing. F3 toggles object snapping. Candidates include points, arc endpoints, centers and midpoints, segment endpoints and midpoint, circle center and quadrants, rectangle corners, edge midpoints and center. When drawing a line the second point can snap to tangencies on circles. Intersections use up to 64 nearby edges. The default aperture is eight logical pixels. Snap priority and hysteresis favor discrete features and retain a nearby active target. Hidden layers are excluded from canvas selection and snapping. The Entities list filters by ID, type or layer. The properties view shows canonical geometry.
+
+Use Edit for undo and redo, File for new, open and save as. A circle inside a rectangle remains a separate contour. No holes, material removal or manufacturing intent are inferred.
+
+## Keyboard and accessible controls
+
+Ctrl+K opens the command palette. Search by command ID or label. Enter moves to the first parameter. Tab through the named fields. Coordinate pairs here use JSON arrays such as [80,0]. Validate checks a preview against the captured revision. Ctrl+Enter or Apply commits once. Esc cancels. The field descriptions include instructions. For example, search for draw.slot, enter [80,0] as End, [0,0] as Start and 12 as Width. Inspect its four vertices and two semicircular bulges using Ctrl+Shift+E and the entity ID. Numeric entity IDs match exactly. Other searches use substrings. The list exposes the first 200 matches. Filter to narrow the results.
+
+Use Shift-click to toggle objects or select multiple rows in Entities. Ctrl+A in the canvas selects visible objects. Move selected accepts up to 256 entities in one atomic edit. Mixed types and layers are identified in Properties. Individual command forms accept one primary target. O, TR, EX, CO, RO and MI open offset, trim, extend, copy, rotate and mirror. M opens Move selected. UNDO reverts one edit.
+
+PL starts a polyline. Enter ends it and Close adds the last edge. F8 constrains horizontal or vertical motion, F9 snaps to the adaptive grid and F10 tracks multiples of 45 degrees. Ortho takes precedence over polar tracking. Precision offers separate switches for nearest, perpendicular, tangent, feature and intersection candidates. Explicit typed coordinates bypass pointer snapping. Use layer.style to change freeze, printable state, stroke color, pattern, weight and opacity.
+
+## Command coverage
+
+Use the [command schemas](automation/api.schema.json) for examples, fields, valid ranges and recovery. All API angles are radians. The polar coordinate shortcut uses degrees.
+
+| Tool family | Supported input |
+|---|---|
+| Construction | Rays and infinite lines through two points, clipped to view and omitted from fit and plots |
+| Profiles | Rotated rectangles with square, round or chamfered corners, slots, polygons, straight and signed circular bulge polylines |
+| Circles and arcs | Diameter, two or three points, external tangency to two circles with side choice, arc through three points or by radius |
+| Curves | Rotated ellipses and elliptical arcs, quadratic and cubic Bézier, uniform Catmull–Rom interpolation and clamped rational B-splines |
+| Modify | Translation, copies, rotation, uniform scaling, reflection, rectangular and polar arrays on non-annotation geometry. Transformed rectangles become polylines |
+| Local edits | Vertex or control position, polyline closure, reverse a line or polyline, line length, circle or arc radius, split line or arc |
+| Boundaries | Line pair fillet and chamfer. Trim or extend a supported endpoint to a line or circular boundary. Offset line, rectangle, circle or circular arc |
+| Annotation | Multiline labels, leaders, linear and rotated dimensions, angular and arc length labels, point ordinates, circle callouts, hatches with circular holes |
+| Driving constraints | Use constraint.set on an isolated primitive. Set value 1 for fixed, anchor, horizontal or vertical. Length, width, height, radius and diameter are positive mm. Choose remove to release one driver |
+
+Deleting a constrained entity requires removing its drivers first. Moving a reference refreshes linked annotations. A missing or incompatible reference leaves a visible orphan and blocks plotting until repaired or removed. Review [remaining work](../ROADMAP.md).
+
+Use layer.rename to change a non-default unlocked layer name. Use layer.remove with a different unlocked destination to reassign its geometry. Removal requires the delete permission. Layer 0 is protected. A single transaction can reassign up to 1,024 existing entities through these commands.
+
+Use modify.bulge to change a segment’s signed curvature. Use modify.insertVertex with a segment index and a fraction between zero and one to split a straight or circular segment. On a circular segment the fraction is measured along the sweep. Use modify.removeVertex to replace adjacent straight segments with a chord. Adjacent arcs require explicit straightening before removal.
+
+## Precision and selection
+
+Drag left to right to enclose objects, or right to left to cross their boundaries. Shift toggles membership. F6 cycles objects at the last pick or competing snap points while drafting. Ctrl+1 fits the selection. Select a single unlocked line, rectangle, point, circle, spline or polyline and drag a square grip to edit its geometry. Escape cancels the drag. The grip release checks the original revision. Entity search also matches layer color and line pattern. Edit > Select active layer selects visible entities on that layer.
+
+The Precision menu controls individual snap types and a 2–32 logical pixel aperture. Override next pick restricts the next point to one kind of object snap. Acquire a reference segment by moving over it before using Extension or Parallel. Discrete features have priority over a nearby projected point. A held candidate gets 1.5 pixels of preference and a 2 pixel release margin. The first 64 nearby edges participate in intersection snapping. The canvas names the chosen snap. Display precision does not change the acquired coordinates.
+
+Tools > Define local coordinates activates a named origin and rotation. Tools > Activate local coordinates accepts World to reset. The command input, grid, polar and ortho tracking use this frame. API and palette parameters use world coordinates. REC remains an axis-aligned world rectangle. Validate and preview shows the staged geometry in the palette for supported edits. Applying, cancelling or revising parameters clears the previous preview.
+
+Use layer.order to change the list position and layer.isolate to restrict visibility without overwriting the saved layer flags. Disable isolation to restore. The drafting query lists names, order and coordinate frames.
+
+## Blocks and editing
+
+Use **Block from selection** to capture geometric members and a base point. The originals stay in place. **Insert block** accepts a world point, rotation in radians and a uniform positive scale. Nested members take their insertion layer. Replacing a definition updates its instances and their parents together. Cycles, excessive nesting, locked affected layers and removal of a referenced definition cancel the transaction. Explode resolves the world transforms. Mirroring a block, attributes and mixed member styles are outside this subset.
+
+Select entities in the drawing or list and use Ctrl+C, Ctrl+X and Ctrl+V. Include each linked source and hole with a dimension or hatch. Pasting creates new IDs, redirects associations and resolves name collisions. For automation, request the fragment query with IDs and pass its result to edit.paste with a translation in world mm.
+
+The bracket and plan in tests/fixtures illustrate an L profile with two bores and a pair of rotated door instances. Join requires compatible endpoints. Two-point alignment maps the first point, rotates to the target direction and optionally scales the reference length. The trim and extend commands use a selected end and a finite boundary.
+
+## Annotation
+
+Choose an entity first, then use Ctrl+K to select an annotation command. Rotated linear measurements take an axis in radians. Angular dimensions measure a circular arc sweep. Ordinate labels give a point's X or Y in world coordinates. A center mark follows the selected circle. Leader tips are explicit model points. Symbol options are graphical aids for drafting.
+
+Use **Format annotation** to replace display settings. For example, enter `{"precision":2,"plus":0.1,"minus":0.05,"alternate":true}` in the style field for two decimal places, unequal deviations and an inch equivalent. An override carries an [OVR] label and leaves the measurement unchanged. Text accepts multiple lines, font family, height, rotation in radians, alignment and a mask. Fonts depend on local availability.
+
+Solid and section hatches support an outer circle, rectangle or simple closed straight polyline. Holes must be separate circles strictly inside. The section pattern takes an origin, spacing in mm and angle in radians. The renderer increases the spacing when necessary to bound each fill to 4,097 strokes.
+
+## Sheets and printing
+
+Choose **Paper layout** in Ctrl+K to create or replace a named sheet. Enter paper width then height in millimetres. Examples include portrait A4 [210,297], landscape A3 [420,297] and Letter [215.9,279.4]. Set the margin, optional title, border and monochrome flag. Each view has a corner measured from paper top left, paper size, model center, scale, locked flag and hidden layer names. A scale of 0.5 plots at 1:2. To change a locked scale, first submit the same view with locked set to false. Leave a 10 mm band above the bottom margin when using a title.
+
+Ctrl+P opens preview. The model option fits to A4 landscape and labels the result as unscaled. A named sheet uses its viewport scales. Check clipping in the preview and the printer's paper settings. Ctrl+Shift+P exports model geometry, one PDF sheet or all sheets in name order. Use repeated CLI layout options for a custom order.
+
+```sh
+cadapp-cli convert shop.cad2d shop.pdf --layout Overview --layout Detail
+```
+
+## Linked geometry
+
+Create a named parameter such as Pitch with the formula `1 in + 4.6 mm`. Bind a line's length to `Pitch * 2` to make it 60 mm long. Set an equal link on another line with the first as **other**. Changing Pitch to `2 cm` makes both 40 mm. Edit the parameter to change a bound length. Remove the binding to free the driver before setting a direct numeric value.
+
+Geometric links are directional. A follower can take its line direction or length from another line, take its center or radius from another circle or arc, or move its anchor onto a source anchor, line end or midpoint. A point can project onto a segment or circle. Tangency moves a circle to a segment or the outside of another circle. Ambiguous coincident centers and segment contacts beyond an endpoint fail. Remove a relation before deleting a participant. Copying a linked follower through the clipboard is rejected.
+
+## View and command controls
+
+Drag a zoom rectangle after Ctrl+2. Ctrl+3 recalls the previous pan, zoom or fit. The 32-entry view stack is local to the canvas. Under Tools, **Save named view** records the world center and logical pixels per mm in the drawing. Use View → Recall named view to return there. The status bar reports the cursor in the active local coordinates. Hide construction geometry under View to exclude guides from display, picks and snaps.
+
+Use Up and Down in the command field to navigate the last 100 entries. Empty Enter in selection mode repeats a point, line, arc, circle, rectangle or chain alias. DI reports the selection's measurements in the integration panel. Select the output text to copy it.
+
+## Groups, offsets and blends
+
+**Group or ungroup** saves a named selection of up to 100 existing IDs. Choose Edit → Select group to select its visible members. Reuse the name to change membership or pass an empty list to remove the group. Deletion removes the ID from groups, and undo restores membership.
+
+For a signed polyline offset, positive distance means left of travel. Inside turns intersect the shifted supports. Choose miter, round or bevel on exterior turns. Arc offsets remain circular. The command rejects collapsed or intersecting paths. Use **Polyline fillet or chamfer** on a vertex between two straight edges. Circle trim removes the sector containing the specified pick. Keep the pick clear of the center and intersections.
+
+Query fillets with two ordered IDs and a positive radius. Solutions are tangent minor arcs sorted by center X then Y. Use the zero-based index with modify.tangentFillet to add an arc while retaining the source segments, circles or circular arcs. The separate two-line fillet command trims both selected ends.
