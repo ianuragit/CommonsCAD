@@ -101,7 +101,8 @@ with tempfile.TemporaryDirectory() as folder:
         assert len(sheets) == 2
         for page, scale, name, width in zip(sheets, (1,.5), ("Detail","Overview"),(297,210)):
             lines = [i for p in page.get_drawings() for i in p["items"] if i[0]=="l"]
-            assert len(lines) == 1 and name in page.get_text(), page.get_text()
+            assert len(lines) == 1, lines
+            assert name in page.get_text(), (name,page.get_text(),page.get_fonts())
             length = abs(lines[0][2] - lines[0][1])
             print(name, page.rect, length, "PDF points")
             assert abs(page.rect.width-width*72/25.4) < 1

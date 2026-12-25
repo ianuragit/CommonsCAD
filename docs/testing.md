@@ -63,3 +63,11 @@ The test exercises the canvas without the main window docks or a display composi
 The accessibleControls test reads Qt accessibility names and uses the editable-text interface to enter a line. It selects the line, checks properties and reads a contour report via the accessible text interface. CI runs this test with the native Qt platform plugin as well as the full offscreen suite. The separate scale-factor run uses 1.5. A passing Qt interface check alone does not certify Windows UI Automation, macOS VoiceOver or a particular external computer-use client.
 
 The installed-package job uses Python 3.12 with the MCP SDK and independent DXF and PDF readers. These are verification dependencies only. The native job archives context measurements alongside the CTest logs. Keep required branch checks tied to each architecture, including installed-package checks and the sanitizer job. A staged build alone does not establish that a package will launch on another machine.
+
+The Python client also reads the published API resource, checks the tool schemas against tools/list, validates every command example as JSON Schema Draft 2020-12 and validates its saved plate against the native schema. Use the jsonschema package installed with the SDK. A second check independently validates the geometry of the plot and drawing files.
+
+### Hosted builds
+
+[Workflow run 51784049424](https://github.com/ianuragit/CommonsCAD/actions/runs/51784049424) compiled revision dab75ed with Qt 6.8.2, ran release CTest and the high-DPI offscreen checks, and built unsigned Windows x64 EXE and ZIP packages and ad-hoc signed Apple Silicon and Intel Mac DMGs. This run predates instance labels, symbol templates and contour inspection. Use the checks on the current revision for those additions. The Windows runner uses Windows Server 2022 and the Mac runners use macOS 15. These tests do not establish minimum OS support, publisher identity or notarization.
+
+The Intel Mac installed-package check in that run passed. On Windows the portable package passed the MCP and DXF tests, then failed PDF title extraction. The headless executables now embed DejaVu Sans Regular and use the native Windows font engine on Windows. The Linux interchange checks also pass with an empty system font catalogue. See later runs for Windows retesting.

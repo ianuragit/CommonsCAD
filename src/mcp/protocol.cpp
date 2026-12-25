@@ -5,6 +5,8 @@
 #include <QDeadlineTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
+#include <QGuiApplication>
 #include <QLocalSocket>
 #include <QRegularExpression>
 #include <iostream>
@@ -113,6 +115,12 @@ int serve(Dispatch call, bool mcp) {
     return line.isEmpty() ? 0 : 2;
 }
 int launch(QStringList args, bool mcp) {
+    // The offscreen font database on a clean system may be empty.
+    auto fontId = QFontDatabase::addApplicationFont(":/DejaVuSans.ttf");
+    auto families = QFontDatabase::applicationFontFamilies(fontId);
+    if (!families.empty())
+        QGuiApplication::setFont(QFont(families.front()));
+
     DocumentService service;
     Session session;
     if (mcp && args.size() == 3 && args[0] == "--stdio" && args[1] == "--attach") {

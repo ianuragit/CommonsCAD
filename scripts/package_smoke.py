@@ -21,7 +21,7 @@ def verify(root):
     for item in ("cadapp", "cadapp-cli", "cadapp-mcp"):
         if not (binary / (item + suffix)).is_file():
             raise RuntimeError(f"Missing program {item}")
-    for item in ("THIRD_PARTY_NOTICES.md", "licenses/LGPL-3", "licenses/GPL-3",
+    for item in ("THIRD_PARTY_NOTICES.md", "licenses/LGPL-3", "licenses/GPL-3", "licenses/DejaVuSans.txt",
                  "automation/resources.json", "automation/api.schema.json",
                  "examples/dimensioned-plate.json", "examples/plan.json", "examples/bracket.json",
                  "examples/shop-sheet.json", "examples/Bracket.cad2d"):

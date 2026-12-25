@@ -32,6 +32,8 @@ target_link_libraries(transport PUBLIC commands Qt6::Network)
 foreach(tool cli mcp)
   add_executable(cadapp-${tool} src/${tool}/main.cpp)
   target_link_libraries(cadapp-${tool} PRIVATE transport)
+  qt_add_resources(cadapp-${tool} plotting_font PREFIX "/"
+      BASE "packaging/fonts" FILES packaging/fonts/DejaVuSans.ttf)
 endforeach()
 add_library(desktop STATIC src/render/snaps.cpp src/ui/palette.cpp src/ui/window.cpp src/render/canvas.cpp src/automation/bridge.cpp)
 target_link_libraries(desktop PUBLIC commands Qt6::Widgets Qt6::Network Qt6::PrintSupport)

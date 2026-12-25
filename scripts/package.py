@@ -19,10 +19,11 @@ app = stage / "cadapp.app"
 windows = platform == "windows-x64"
 binary = stage if windows else app / "Contents/MacOS"
 if windows:
-    run("windeployqt", "--release", "--compiler-runtime", "--include-plugins", "qoffscreen",
+    run("windeployqt", "--release", "--compiler-runtime", "--include-plugins", "qoffscreen,qwindows",
         *stage.glob("cadapp*.exe"))
-    if not (stage / "platforms/qoffscreen.dll").is_file():
-        raise RuntimeError("Qt offscreen platform missing from the Windows package")
+    for plugin in ("qoffscreen.dll","qwindows.dll"):
+        if not (stage / "platforms" / plugin).is_file():
+            raise RuntimeError(f"Qt platform missing from the Windows package: {plugin}")
 else:
     # The CLI and MCP plot without a window. Stage that platform before dependency rewriting.
     plugins = Path(subprocess.check_output(["qmake", "-query", "QT_INSTALL_PLUGINS"],

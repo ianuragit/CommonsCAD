@@ -48,3 +48,5 @@ Use explicit #RRGGBB strokes and fill="none" for profiles. Stroke width is in so
 The XML reader rejects document types, processing instructions, scripts, images, CSS, text, references, other attributes, unsupported transforms and unsupported path operators. Review the conversion warning and retain the original SVG. This profile does not cover every feature emitted by the separate Qt SVG exporter.
 
 The optional drafting.groups array holds up to 128 named sets of distinct, existing entity IDs. Drafting views store up to 64 named world centers with display scales in logical pixels per millimetre. DXF export refuses documents containing either collection to prevent silent loss.
+
+Headless plots use the bundled DejaVu Sans Regular as the default. An explicit family in a drawing can override it. Substitution and glyph coverage vary with the installed fonts. Check dimension text, engineering symbols and sheet titles in the destination viewer before fabrication.
