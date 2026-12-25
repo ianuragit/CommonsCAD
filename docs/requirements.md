@@ -4,9 +4,9 @@ The 1.0 gates remain open. Local checks use Linux x64, Qt 6.8.2 and an offscreen
 
 | ID | Scope | Implementation | Evidence or next test | Status |
 |---|---|---|---|---|
-| A01 | Draw 100 x 50 mm rectangle by numeric input | render, ui | tests/gui/ui.cpp. Area 5,000 mm²; perimeter 300 mm; correct coordinates | Partial |
+| A01 | Draw 100 x 50 mm rectangle by numeric input | render, ui | tests/gui/ui.cpp snapScales enters @10cm,50mm through Canvas and asserts both corners, area and perimeter. | Verified locally |
 | A02 | Add centered Ø20 mm circular hole | geometry, document, commands | tests/unit/core.cpp. Net area 5,000 - 100π mm². Added nested islands, touching loop rejection and curved polylines | Partial |
-| A03 | Snap to line midpoint, circle center, tangent, intersection | render, ui | tests/gui/ui.cpp. Exact model points within tolerance at several zooms; disabled snaps never chosen | Partial |
+| A03 | Snap to line midpoint, circle center, tangent, intersection | render, ui | tests/gui/ui.cpp snapScales checks committed midpoint, intersection, circle and off-arc centers, tangent and disabled snapping at 2, 8 and 64 px/mm. precisionPicks covers running snaps and grid. | Verified locally |
 | A04 | Fillet right-angle lines with radius 10 mm | commands/corners | tests/unit/core.cpp. Tangent arc radius 10, correct trimmed endpoints; undo restores original | Partial |
 | A05 | Offset a line by 10 mm, then mirror/copy/rotate profiles | geometry, document, commands | tests/unit/core.cpp. Correct distances, orientation, preserved geometry and stable undo | Partial |
 | A06 | Trim/extend with near-parallel and overlapping cases | commands/corners | tests/unit/core.cpp. Correct supported result or explicit safe rejection, no NaN or corruption | Partial |

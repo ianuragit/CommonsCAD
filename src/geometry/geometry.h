@@ -241,25 +241,59 @@ struct Ellipse {
             sum += (i % 2 ? 4 : 2) * speed(startAngle + sweep * i / 512);
         return sum * sweep / 1536;
     }
-    double distance(Point p) const {
-        double t = 0, best = (p - at(startAngle)).norm();
-        for (int i = 1; i <= 64; i++) {
-            double u = sweep * i / 64, d = (p - at(startAngle + u)).norm();
-            if (d < best) {
-                t = u;
-                best = d;
+    // Stationary points of squared distance. In each quadrant, dividing by
+    // sin(t) cos(t) gives a function with at most one extremum, where
+    // rx*x*tan(t)^3 = -ry*y. Split there to bracket even very close roots.
+    std::vector<Point> normals(Point p) const {
+        auto q = rotated(p - center, -angle);
+        double x = rx * q.x, y = ry * q.y, k = ry * ry - rx * rx;
+        auto slope = [&](double t) {
+            auto c = std::cos(t), s = std::sin(t);
+            return k * s * c + x * s - y * c;
+        };
+        std::vector<double> cuts{0, fullTurn / 4, fullTurn / 2, 3 * fullTurn / 4, fullTurn};
+        if (x && y) {
+            double t = std::atan(std::cbrt(-y / x));
+            if (t < 0)
+                t += fullTurn / 2;
+            cuts.push_back(t);
+            cuts.push_back(t + fullTurn / 2);
+            std::sort(cuts.begin(), cuts.end());
+        }
+        std::vector<Point> result;
+        auto offer = [&](double t) {
+            if (t < fullTurn && positiveAngle(t - startAngle) <= sweep)
+                result.push_back(at(t));
+        };
+        for (size_t i = 1; i < cuts.size(); ++i) {
+            double lo = cuts[i - 1], hi = cuts[i], f = slope(lo);
+            if (std::abs(f) <= 1e-14 * (std::abs(k) + std::abs(x) + std::abs(y)))
+                offer(lo);
+            if ((f < 0) == (slope(hi) < 0))
+                continue;
+            for (int j = 0; j < 60; ++j) {
+                double mid = (lo + hi) * .5;
+                if ((slope(mid) < 0) == (f < 0))
+                    lo = mid;
+                else
+                    hi = mid;
             }
+            offer((lo + hi) * .5);
         }
-        double lo = std::max(0., t - sweep / 64), hi = std::min(sweep, t + sweep / 64);
-        for (int i = 0; i < 64; i++) {
-            auto a = (2 * lo + hi) / 3, b = (lo + 2 * hi) / 3;
-            if ((p - at(startAngle + a)).norm() < (p - at(startAngle + b)).norm())
-                hi = b;
-            else
-                lo = a;
-        }
-        return std::min(best, (p - at(startAngle + (lo + hi) * .5)).norm());
+        return result;
     }
+    Point nearest(Point p) const {
+        Point best = at(startAngle);
+        auto check = [&](Point candidate) {
+            if ((candidate - p).norm() < (best - p).norm())
+                best = candidate;
+        };
+        check(at(startAngle + sweep));
+        for (auto candidate : normals(p))
+            check(candidate);
+        return best;
+    }
+    double distance(Point p) const { return (nearest(p) - p).norm(); }
 };
 inline void translate(Ellipse &e, Point v) { e.center = e.center + v; }
 // Clamped, positive-weight, non-uniform rational B-spline.

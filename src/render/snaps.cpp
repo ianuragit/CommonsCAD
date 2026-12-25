@@ -72,7 +72,7 @@ Point Canvas::constrained(Point p) {
                         offer("Tangent", v);
             }
         };
-        for (auto i : model.within(zone)) {
+        for (auto i : model.nearFeatures(zone)) {
             auto &e = model.entities()[i];
             if (!shown(e) || (grip && grip->id == e.id))
                 continue;
@@ -89,6 +89,20 @@ Point Canvas::constrained(Point p) {
             }
             if (auto ellipse = std::get_if<Ellipse>(&e.shape)) {
                 offer("Center", ellipse->center);
+                if (enabled("Nearest"))
+                    offer("Nearest", ellipse->nearest(p));
+                if (first && enabled("Perpendicular"))
+                    for (auto q : ellipse->normals(*first))
+                        offer("Perpendicular", q);
+                if (first && enabled("Tangent")) {
+                    auto q = rotated(*first - ellipse->center, -ellipse->angle);
+                    for (auto t :
+                         tangencies({q.x / ellipse->rx, q.y / ellipse->ry}, Circle{{0, 0}, 1})) {
+                        auto u = std::atan2(t.y, t.x);
+                        if (positiveAngle(u - ellipse->startAngle) <= ellipse->sweep)
+                            offer("Tangent", ellipse->at(u));
+                    }
+                }
                 if (!ellipse->complete())
                     for (double t : {0., ellipse->sweep})
                         offer("Endpoint", ellipse->at(ellipse->startAngle + t));

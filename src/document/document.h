@@ -44,9 +44,10 @@ class Document {
     std::vector<Entity> entities_;
     Layers layers_;
     Drafting drafting_;
-    mutable std::optional<SpatialIndex> index_;
+    mutable std::optional<SpatialIndex> index_, snapIndex_;
     void apply(const Patch &patch, bool forward) {
         index_.reset();
+        snapIndex_.reset();
         if (!forward)
             for (const auto &[index, entity] : patch.erased)
                 entities_.insert(entities_.begin() + index, entity);
@@ -104,6 +105,27 @@ class Document {
             index_.emplace(boxes);
         }
         return index_->query(region);
+    }
+    // Off-curve features must not enlarge ordinary selection or query bounds.
+    std::vector<size_t> nearFeatures(Box region) const {
+        if (!snapIndex_) {
+            std::vector<Box> boxes;
+            boxes.reserve(entities_.size());
+            for (auto &e : entities_) {
+                auto box = bounds(e.shape);
+                if (auto a = std::get_if<Arc>(&e.shape))
+                    box.include(a->center);
+                if (auto a = std::get_if<Ellipse>(&e.shape))
+                    box.include(a->center);
+                if (auto p = std::get_if<Polyline>(&e.shape))
+                    for (size_t i = 0; i < p->count(); ++i)
+                        if (p->bulge(i))
+                            box.include(p->curve(i).center);
+                boxes.push_back(box);
+            }
+            snapIndex_.emplace(boxes);
+        }
+        return snapIndex_->query(region);
     }
     const Drafting &drafting() const { return drafting_; }
     const Layers &layers() const { return layers_; }

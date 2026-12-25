@@ -1175,3 +1175,19 @@ TEST_CASE("instance attributes rotate, scale and reset independently of the bloc
     REQUIRE(batch({explode})["ok"].toBool());
     CHECK(std::get<Annotation>(service.model().entities().back().shape).text == "P1");
 }
+
+TEST_CASE("ellipse projection is bounded by the sweep and resolves the seam and minor axis") {
+    Ellipse ellipse{{12, -6}, 1000, 2, .34, 0, fullTurn};
+    for (double t : {-0.002, 0.00001, 1.2, 3.14, 4.8}) {
+        auto n = rotated({std::cos(t) / ellipse.rx, std::sin(t) / ellipse.ry}, ellipse.angle);
+        auto p = ellipse.at(t);
+        CHECK((ellipse.nearest(p + n * (3 / n.norm())) - p).norm() < 1e-7);
+    }
+    CHECK(std::abs(ellipse.distance(ellipse.center) - 2) < 1e-8);
+    ellipse.sweep = .4;
+    CHECK((ellipse.nearest(ellipse.at(.5)) - ellipse.at(.4)).norm() < 1e-8);
+    Document d({{1, Arc{{0, 0}, 10, 0, .2}}});
+    Box central{{-1, -1}, {1, 1}};
+    CHECK(d.within(central).empty());
+    CHECK(d.nearFeatures(central).size() == 1);
+}

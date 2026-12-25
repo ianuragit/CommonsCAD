@@ -1,5 +1,6 @@
 #include "automation/bridge.h"
 #include "automation/endpoint.h"
+#include "render/canvas.h"
 #include "ui/window.h"
 #include <QTextBrowser>
 #include <QtTest>
@@ -208,6 +209,64 @@ class Ui : public QObject {
         w.findChild<QAction *>("history.undo")->trigger();
         point(0, "start", 0);
         point(1, "center", 50);
+    }
+    void snapScales() {
+        using namespace cad;
+        DocumentService d;
+        Session s{true, true};
+        Canvas c(d);
+        c.resize(640, 480);
+        c.changed = [] {};
+        bool accepted = false;
+        c.submit = [&](Obj step) {
+            step["api"] = 1;
+            step["baseRev"] = d.model().revision();
+            step["doc"] = "d1";
+            step["mode"] = "commit";
+            step["requestId"] = uuid();
+            return accepted = d.call(s, "cad_execute", step)["ok"].toBool();
+        };
+        c.begin("draw.rectangle");
+        c.enter("0,0");
+        c.enter("@10cm,50mm");
+        QVERIFY(accepted);
+        auto rect = std::get<Rectangle>(d.model().entities().front().shape);
+        QCOMPARE(rect.area(), 5000.);
+        QCOMPARE(rect.length(), 300.);
+        QCOMPARE(rect.low.x, 0.);
+        QCOMPARE(rect.low.y, 0.);
+        QCOMPARE(rect.high.x, 100.);
+        QCOMPARE(rect.high.y, 50.);
+        for (auto text : {"C", "50,25", "10", "L", "20,10", "60,10", "L", "35,5", "35,15", "A",
+                          "10,25", "30,25", "30,30"})
+            c.enter(text);
+        QCOMPARE(d.model().entities().size(), size_t(5));
+        for (double scale : {2., 8., 64.}) {
+            auto pick = [&](QString mode, Point target) {
+                c.recall({target.x, target.y, scale});
+                c.begin("draw.line");
+                c.enter("60,45");
+                c.overrideMode = mode;
+                QTest::mouseClick(&c, Qt::LeftButton, {}, QPoint(322, 243));
+                QVERIFY(accepted);
+                auto p = std::get<Line>(d.model().entities().back().shape).end;
+                QVERIFY2((p - target).norm() < 1e-8, qPrintable(mode));
+            };
+            pick("Midpoint", {40, 10});
+            pick("Intersection", {35, 10});
+            pick("Center", {50, 25});
+            pick("Center", {10, 25});
+            pick("Tangent", {60, 25});
+            c.snap = false;
+            c.recall({60, 25, scale});
+            c.begin("draw.point");
+            QTest::mouseClick(&c, Qt::LeftButton, {}, QPoint(322, 243));
+            QVERIFY(accepted);
+            auto v = std::get<Node>(d.model().entities().back().shape).position;
+            QCOMPARE(v.x, 60 + 2 / scale);
+            QCOMPARE(v.y, 25 - 3 / scale);
+            c.snap = true;
+        }
     }
     void precisionPicks() {
         cad::Window w;
