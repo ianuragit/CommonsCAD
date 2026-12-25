@@ -1,6 +1,8 @@
 #include "automation/bridge.h"
 #include "automation/endpoint.h"
+#include "document/association.h"
 #include "render/canvas.h"
+#include "render/paint.h"
 #include "ui/window.h"
 #include <QTextBrowser>
 #include <QtTest>
@@ -209,6 +211,35 @@ class Ui : public QObject {
         w.findChild<QAction *>("history.undo")->trigger();
         point(0, "start", 0);
         point(1, "center", 50);
+    }
+    void sectionRendering() {
+        using namespace cad;
+        std::vector<Entity> parts{{1, Rectangle{{0, 0}, {100, 50}}}, {2, Circle{{50, 25}, 10}}};
+        Annotation fill;
+        fill.type = "hatch";
+        fill.text = "solid";
+        fill.source = 1;
+        fill.holes = {2};
+        auto paint = [&]() {
+            QVERIFY(updateAnnotation(fill, [&](int id) { return byId(parts, id); }));
+            QVERIFY(std::abs(fill.value - 5000 + 100 * std::numbers::pi) < 1e-8);
+            QImage image(220, 120, QImage::Format_ARGB32);
+            image.fill(Qt::transparent);
+            QPainter painter(&image);
+            paintEntity(painter, Document(parts), {10, fill}, 2, {10, 110});
+            painter.end();
+            QCOMPARE(qAlpha(image.pixel(110, 60)), 0);
+            QCOMPARE(qAlpha(image.pixel(129, 60)), 0);
+            QCOMPARE(qAlpha(image.pixel(131, 60)), 255);
+            QCOMPARE(qAlpha(image.pixel(5, 60)), 0);
+        };
+        paint();
+        parts[0].shape = Line{{0, 0}, {100, 0}};
+        parts.push_back({3, Line{{0, 50}, {100, 50}}});
+        parts.push_back({4, Line{{0, 0}, {0, 50}}});
+        parts.push_back({5, Line{{100, 50}, {100, 0}}});
+        fill.boundary = {3, 4, 5};
+        paint();
     }
     void snapScales() {
         using namespace cad;

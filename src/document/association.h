@@ -6,6 +6,7 @@ namespace cad {
 using Lookup = std::function<const Entity *(int)>;
 // A material region is explicit. Do not infer holes from containment alone.
 bool region(const Shape &outer, const std::vector<int> &holes, const Lookup &lookup, double &area);
+bool refreshBoundary(Annotation &, const Shape &, const Lookup &);
 inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
     if (mark.literal())
         return true;
@@ -16,12 +17,8 @@ inline bool updateAnnotation(Annotation &mark, const Lookup &lookup) {
         return false;
     auto &shape = source->shape;
     if (mark.type == "hatch") {
-        if (!region(shape, mark.holes, lookup, mark.value))
+        if (!refreshBoundary(mark, shape, lookup))
             return false;
-        auto box = bounds(shape);
-        mark.a = box.low;
-        mark.b = box.high;
-        mark.position = box.low;
     } else if (mark.type == "angle") {
         auto other = lookup(mark.reference);
         auto a = std::get_if<Line>(&shape), b = other ? std::get_if<Line>(&other->shape) : nullptr;

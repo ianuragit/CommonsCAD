@@ -38,12 +38,18 @@ inline Obj annotationData(const Annotation &a) {
         Arr holes;
         for (auto id : a.holes)
             holes.append(identifier(id));
-        return {{"entity", identifier(a.source)},
+        Obj row{{"entity", identifier(a.source)},
                 {"pattern", QString::fromStdString(a.text)},
                 {"holes", holes},
                 {"origin", xy(a.origin)},
                 {"angle", a.angle},
                 {"spacing", a.spacing}};
+        Arr boundary;
+        for (auto id : a.boundary)
+            boundary.append(identifier(id));
+        if (!boundary.empty())
+            row["boundary"] = boundary;
+        return row;
     }
     Obj row{{"position", xy(a.position)}}, s;
     if (a.literal()) {
@@ -254,6 +260,8 @@ inline Shape construct(QString command, Obj args) {
                 mark.spacing = args.value("spacing").toDouble(3);
                 mark.origin = point(args.value("origin"));
                 mark.text = args["pattern"].toString().toStdString();
+                for (auto v : args["boundary"].toArray())
+                    mark.boundary.push_back(entityNumber(v));
                 for (auto hole : args["holes"].toArray())
                     mark.holes.push_back(entityNumber(hole));
             }

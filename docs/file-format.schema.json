@@ -3005,6 +3005,34 @@
                 "minimum": -1000000000,
                 "type": "number"
               },
+              "boundary": {
+                "items": {
+                  "oneOf": [
+                    {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "ref": {
+                          "maxLength": 96,
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "ref"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                },
+                "maxItems": 255,
+                "minItems": 1,
+                "type": "array"
+              },
               "constraints": {
                 "additionalProperties": {
                   "exclusiveMinimum": 0,

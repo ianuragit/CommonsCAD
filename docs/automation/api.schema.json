@@ -3933,6 +3933,34 @@
             "minimum": -1000000000,
             "type": "number"
           },
+          "boundary": {
+            "items": {
+              "oneOf": [
+                {
+                  "maxLength": 96,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "ref": {
+                      "maxLength": 96,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ref"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "maxItems": 255,
+            "minItems": 1,
+            "type": "array"
+          },
           "entity": {
             "oneOf": [
               {
@@ -4019,7 +4047,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Select a circle, rectangle or closed simple polyline with optional arcs. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
+      "instructions": "Select a circle, rectangle or closed polyline. For a compound loop select one line, arc or open polyline and list the remaining members in boundary in any order. Use at most 256 segments. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
       "name": "draw.hatch",
       "native": true,
       "outputSchema": {

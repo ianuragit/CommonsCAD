@@ -432,12 +432,13 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                         args["entity"] = resolve(args["entity"]);
                         if (args.contains("other"))
                             args["other"] = resolve(args["other"]);
-                        if (args.contains("holes")) {
-                            Arr holes;
-                            for (auto v : args["holes"].toArray())
-                                holes.append(resolve(v));
-                            args["holes"] = holes;
-                        }
+                        for (auto field : {"holes", "boundary"})
+                            if (args.contains(field)) {
+                                Arr ids;
+                                for (auto v : args[field].toArray())
+                                    ids.append(resolve(v));
+                                args[field] = ids;
+                            }
                     }
                     require(patch.after.contains(layer), "layer");
                     require(!patch.after.at(layer).locked, "layer", "LOCKED_LAYER");
@@ -541,6 +542,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                     return modified.contains(identifier(key)) || !lookup(key);
                 };
                 if (!affected(mark.source) && (!mark.reference || !affected(mark.reference)) &&
+                    !std::any_of(mark.boundary.begin(), mark.boundary.end(), affected) &&
                     !std::any_of(mark.holes.begin(), mark.holes.end(), affected) &&
                     !patch.changed.contains(i))
                     continue;

@@ -32,6 +32,8 @@ Obj copyFragment(const Document &model, const Arr &ids) {
         if (auto a = std::get_if<Annotation>(&e.shape); a && a->source) {
             require(!a->orphan && keys.contains(a->source), "source", "INCOMPLETE_SELECTION");
             require(!a->reference || keys.contains(a->reference), "other", "INCOMPLETE_SELECTION");
+            for (auto id : a->boundary)
+                require(keys.contains(id), "boundary", "INCOMPLETE_SELECTION");
             for (auto hole : a->holes)
                 require(keys.contains(hole), "holes", "INCOMPLETE_SELECTION");
         }
@@ -114,6 +116,8 @@ void pasteFragment(const Document &model, Patch &patch, const Obj &args, Arr &cr
             mark->source = ids.at(mark->source);
             if (mark->reference)
                 mark->reference = ids.at(mark->reference);
+            for (auto &id : mark->boundary)
+                id = ids.at(id);
             for (auto &hole : mark->holes)
                 hole = ids.at(hole);
         }

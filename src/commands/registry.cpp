@@ -65,17 +65,17 @@ static const QMap<QString, QString> remedies = {
                             "conflicting driver before retrying."},
     {"REDUNDANT_CONSTRAINT",
      "The driver duplicates an existing restriction. Keep only one independent driver."},
-    {"INVALID_REGION",
-     "Supply a closed simple polyline, rectangle or circle. Include only non-touching interior "
-     "loops. Nested loops alternate void and material."},
+    {"INVALID_REGION", "Close one simple loop. Check for gaps, branches, duplicate edges and "
+                       "crossings. Include only non-touching interior "
+                       "loops. Nested loops alternate void and material."},
     {"HIDDEN_LAYER", "Make the layer visible and thaw it before isolating it."},
     {"DISCONNECTED",
      "Join endpoints within model tolerance. Reverse or trim the source before retrying."},
     {"BLOCK_REFERENCE", "Check the block name. Define referenced blocks first and remove all uses "
                         "before deleting a definition."},
     {"BLOCK_CYCLE", "Remove the nested reference that points back to this definition."},
-    {"INCOMPLETE_SELECTION",
-     "Include linked geometry and every hatch hole with the selected annotation."},
+    {"INCOMPLETE_SELECTION", "Include linked geometry, every boundary member and every hatch hole "
+                             "with the selected annotation."},
     {"DXF_UNITS",
      "Choose drawing units or use convert --input-units mm, cm, m or in for unitless DXF."},
     {"LOSSY_EXPORT", "Repair orphaned references or choose a supported lossless format."},
@@ -585,7 +585,9 @@ static Obj buildCommands() {
              : center            ? "Choose a circle for an associative center cross."
              : kind == "rotated" ? "Choose a line or rectangle. Specify the measurement axis in "
                                    "radians from world X."
-             : hatch ? "Select a circle, rectangle or closed simple polyline with optional arcs. "
+             : hatch ? "Select a circle, rectangle or closed polyline. For a compound loop select "
+                       "one line, arc or open polyline and list the remaining members in boundary "
+                       "in any order. Use at most 256 segments. "
                        "Interior loops must not touch. Nested islands use even-odd fill. Angles in "
                        "radians."
              : round ? "Select a circle and position its measured label."
@@ -601,7 +603,10 @@ static Obj buildCommands() {
             "Select compatible geometry. Input accepts an earlier batch reference.";
         result[id] = rule;
         if (hatch)
-            options(id, {{"spacing", sizeRule}, {"angle", n}, {"origin", p}});
+            options(id, {{"boundary", arrayOf(target, 1, 255)},
+                         {"spacing", sizeRule},
+                         {"angle", n},
+                         {"origin", p}});
         else if (!center)
             options(id, {{"style", style}});
     }

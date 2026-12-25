@@ -119,3 +119,7 @@ Center snaps include arc centers outside the visible curve, including signed pol
 For modify.trim on a simple polyline, firstEnd can trim across several segments. Alternatively give pick on the exact portion to discard, away from the intersections. Use pick for a closed path. An interior cut in an open path keeps the original ID on the leading part and adds the trailing part on the same layer. Overlapping boundaries and ambiguous cuts fail before commit.
 
 Use modify.stretch with unique grip indices and a displacement. Rectangle indices are min and max. Circle index 0 translates the center, index 1 alone resizes from the positive X rim. Selecting both translates the circle. For multiple objects, batch the commands. Use modify.match with fields layer to inherit the other entity's layer stroke, format to copy formatting between annotations of the same type, or both. Content and measurement overrides stay with the target.
+
+## Hatch from separate edges
+
+In draw.hatch, select a first edge as entity. Set boundary to an array of the remaining IDs, for example ["e4","e3","e2"]. The order and directions can differ. Use lines, circular arcs and open polylines forming one loop with up to 256 segments. Omit boundary for a circle, rectangle or closed polyline. Use holes for individual closed interior profiles. An open chain, ambiguous branch, touching hole or self-intersection fails validation. Inspect the edges with Ctrl+Shift+J. Each member stays linked, so later edits refresh the area or mark the hatch orphaned. Copy every member with the hatch.

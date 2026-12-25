@@ -102,6 +102,9 @@ Obj DocumentService::load(Obj file) {
                 require(
                     a->reference < e.id && a->source < e.id &&
                         std::all_of(
+                            a->boundary.begin(), a->boundary.end(),
+                            [&](int id) { return id < e.id; }) &&
+                        std::all_of(
                             a->holes.begin(), a->holes.end(), [&](int id) { return id < e.id; }),
                     "entity");
                 updateAnnotation(*a, [&](int id) { return byId(loaded, id); });

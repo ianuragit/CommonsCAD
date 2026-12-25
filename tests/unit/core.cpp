@@ -1279,3 +1279,74 @@ TEST_CASE("match copies style and layer while preserving text and destination ge
     CHECK(a.height == 7);
     CHECK(a.position.x == 3);
 }
+
+TEST_CASE("compound associative section orients unordered edges and remaps every reference") {
+    DocumentService d;
+    Session s{true, true, true};
+    auto batch = [&](Arr steps) {
+        return d.call(s, "cad_batch",
+                      {{"api", 1},
+                       {"doc", "d1"},
+                       {"mode", "commit"},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"commands", steps}});
+    };
+    auto line = [](QString name, Arr a, Arr b) {
+        return Obj{{"command", "draw.line"}, {"as", name}, {"args", Obj{{"start", a}, {"end", b}}}};
+    };
+    auto ref = [](QString name) { return Obj{{"ref", name + ".entityId"}}; };
+    Obj top{{"command", "draw.arc"},
+            {"as", "top"},
+            {"args", Obj{{"center", Arr{5, 10}},
+                         {"radius", 5},
+                         {"startAngle", 0},
+                         {"sweep", std::numbers::pi}}}};
+    Obj hatch{{"command", "draw.hatch"},
+              {"args", Obj{{"entity", ref("base")},
+                           {"boundary", Arr{ref("top"), ref("left"), ref("right")}},
+                           {"pattern", "solid"},
+                           {"holes", Arr{}}}}};
+    Arr steps{line("base", {0, 0}, {10, 0}), top, line("left", {0, 0}, {0, 10}),
+              line("right", {10, 10}, {10, 0}), hatch};
+    auto bad = steps;
+    bad[2] = line("left", {0, 0}, {0, 9});
+    CHECK(batch(bad)["error"].toObject()["code"] == "INVALID_REGION");
+    CHECK(d.model().entities().empty());
+    REQUIRE(batch(steps)["ok"].toBool());
+    auto get = [&](size_t i) { return std::get<Annotation>(d.model().entities().at(i).shape); };
+    REQUIRE(get(4).outline);
+    CHECK(std::abs(get(4).value - 100 - 12.5 * std::numbers::pi) < 1e-9);
+    CHECK(get(4).b.y == 15);
+    auto valid = d.native();
+    DocumentService other;
+    REQUIRE(other.load(valid)["ok"].toBool());
+    CHECK(other.native() == valid);
+    auto copy = [&](Arr ids) {
+        return d.call(s, "cad_query",
+                      {{"api", 1}, {"doc", "d1"}, {"query", "fragment"}, {"ids", ids}});
+    };
+    CHECK(copy({"e1", "e5"})["error"].toObject()["code"] == "INCOMPLETE_SELECTION");
+    auto data = copy({"e1", "e2", "e3", "e4", "e5"})["data"].toObject();
+    REQUIRE(batch({Obj{{"command", "edit.paste"},
+                       {"args", Obj{{"fragment", data}, {"delta", Arr{20, 0}}}}}})["ok"]
+                .toBool());
+    CHECK(get(9).boundary.front() == 7);
+    CHECK(get(9).a.x == 20);
+    REQUIRE(batch({Obj{{"command", "modify.move"},
+                       {"args", Obj{{"entity", "e3"}, {"delta", Arr{1, 0}}}}}})["ok"]
+                .toBool());
+    CHECK(get(4).orphan);
+    CHECK_FALSE(get(9).orphan);
+    REQUIRE(d.call(s, "cad_history",
+                   {{"api", 1},
+                    {"doc", "d1"},
+                    {"mode", "commit"},
+                    {"baseRev", 3},
+                    {"requestId", uuid()},
+                    {"action", "undo"},
+                    {"undoId", "u3"}})["ok"]
+                .toBool());
+    CHECK_FALSE(get(4).orphan);
+    CHECK(get(4).value == get(9).value);
+}

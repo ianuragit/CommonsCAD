@@ -3931,6 +3931,34 @@
           "minimum": -1000000000,
           "type": "number"
         },
+        "boundary": {
+          "items": {
+            "oneOf": [
+              {
+                "maxLength": 96,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "ref": {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "ref"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 255,
+          "minItems": 1,
+          "type": "array"
+        },
         "entity": {
           "oneOf": [
             {
@@ -4017,7 +4045,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Select a circle, rectangle or closed simple polyline with optional arcs. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
+    "instructions": "Select a circle, rectangle or closed polyline. For a compound loop select one line, arc or open polyline and list the remaining members in boundary in any order. Use at most 256 segments. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
     "name": "draw.hatch",
     "native": true,
     "outputSchema": {
@@ -10812,7 +10840,7 @@
     "code": "INCOMPLETE_SELECTION",
     "guide": "cadapp://errors/INCOMPLETE_SELECTION",
     "message": "incomplete selection",
-    "remedy": "Include linked geometry and every hatch hole with the selected annotation."
+    "remedy": "Include linked geometry, every boundary member and every hatch hole with the selected annotation."
   },
   "cadapp://errors/INVALID_ARGUMENT": {
     "code": "INVALID_ARGUMENT",
@@ -10830,7 +10858,7 @@
     "code": "INVALID_REGION",
     "guide": "cadapp://errors/INVALID_REGION",
     "message": "invalid region",
-    "remedy": "Supply a closed simple polyline, rectangle or circle. Include only non-touching interior loops. Nested loops alternate void and material."
+    "remedy": "Close one simple loop. Check for gaps, branches, duplicate edges and crossings. Include only non-touching interior loops. Nested loops alternate void and material."
   },
   "cadapp://errors/LOCKED_LAYER": {
     "code": "LOCKED_LAYER",
@@ -14966,6 +14994,34 @@
               "minimum": -1000000000,
               "type": "number"
             },
+            "boundary": {
+              "items": {
+                "oneOf": [
+                  {
+                    "maxLength": 96,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "ref": {
+                        "maxLength": 96,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "ref"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 255,
+              "minItems": 1,
+              "type": "array"
+            },
             "entity": {
               "oneOf": [
                 {
@@ -15052,7 +15108,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Select a circle, rectangle or closed simple polyline with optional arcs. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
+        "instructions": "Select a circle, rectangle or closed polyline. For a compound loop select one line, arc or open polyline and list the remaining members in boundary in any order. Use at most 256 segments. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
         "name": "draw.hatch",
         "native": true,
         "outputSchema": {

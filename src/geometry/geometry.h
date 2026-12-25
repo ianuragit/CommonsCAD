@@ -404,7 +404,8 @@ struct Annotation {
     int source = 0, reference = 0, vertex = 0;
     bool angular() const { return type == "angular" || type == "angle"; }
     bool chain() const { return type == "continued" || type == "baseline"; }
-    std::vector<int> holes;
+    std::vector<int> holes, boundary;
+    std::shared_ptr<const Polyline> outline;
     // Derived fields refreshed from referenced IDs before a patch is committed.
     bool orphan = false;
     Point a, b;

@@ -64,7 +64,9 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
                     return;
                 if (auto c = std::get_if<Circle>(&ref->shape))
                     path.addEllipse(screen(c->center), scale * c->radius, scale * c->radius);
-                if (auto poly = std::get_if<Polyline>(&ref->shape)) {
+                if (auto poly = id == mark->source && mark->outline
+                                    ? mark->outline.get()
+                                    : std::get_if<Polyline>(&ref->shape)) {
                     path.moveTo(screen(poly->vertices.front()));
                     for (size_t i = 0; i < poly->count(); ++i) {
                         if (!poly->bulge(i)) {

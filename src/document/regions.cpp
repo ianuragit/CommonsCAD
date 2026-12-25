@@ -52,6 +52,86 @@ std::optional<Loop> contour(const Shape &s) {
     return {};
 }
 } // namespace
+// Orient an unordered set of line and arc chains. Refuse branches instead
+// of choosing a traversal based on input order.
+static std::optional<Polyline> assembleLoop(const Annotation &mark, const Lookup &lookup) {
+    struct Span {
+        Point a, b;
+        double bulge;
+    };
+    std::vector<Span> pending;
+    auto append = [&](int id) {
+        auto item = lookup(id);
+        if (!item)
+            return false;
+        auto &s = item->shape;
+        if (auto l = std::get_if<Line>(&s))
+            pending.push_back({l->start, l->end, 0});
+        else if (auto a = std::get_if<Arc>(&s))
+            pending.push_back({a->start(), a->end(), std::tan(a->sweep / 4)});
+        else if (auto p = std::get_if<Polyline>(&s); p && !p->closed) {
+            for (size_t i = 0; i < p->count(); ++i) {
+                auto [a, b] = p->chord(i);
+                pending.push_back({a, b, p->bulge(i)});
+            }
+        } else
+            return false;
+        return pending.size() <= 256;
+    };
+    if (!append(mark.source))
+        return {};
+    for (auto id : mark.boundary)
+        if (!append(id))
+            return {};
+    auto same = [](Point a, Point b) {
+        return (a - b).norm() <= std::max(tolerance(a), tolerance(b));
+    };
+    auto edge = pending.front();
+    pending.erase(pending.begin());
+    Polyline loop{{edge.a}, {edge.bulge}, true};
+    auto tail = edge.b;
+    while (!pending.empty()) {
+        if (same(tail, loop.vertices.front()))
+            return {};
+        auto next = pending.end();
+        for (auto it = pending.begin(); it != pending.end(); ++it) {
+            if (!same(tail, it->a) && !same(tail, it->b))
+                continue;
+            if (next != pending.end())
+                return {};
+            next = it;
+        }
+        if (next == pending.end())
+            return {};
+        bool reverse = same(tail, next->b);
+        loop.vertices.push_back(tail);
+        loop.bulges.push_back(reverse ? -next->bulge : next->bulge);
+        tail = reverse ? next->a : next->b;
+        pending.erase(next);
+    }
+    if (!same(tail, loop.vertices.front()) || !loop.valid())
+        return {};
+    return loop;
+}
+bool refreshBoundary(Annotation &mark, const Shape &source, const Lookup &lookup) {
+    mark.outline.reset();
+    if (!mark.boundary.empty()) {
+        auto loop = assembleLoop(mark, lookup);
+        if (!loop)
+            return false;
+        mark.outline = std::make_shared<const Polyline>(std::move(*loop));
+    }
+    auto update = [&](const Shape &outer) {
+        if (!region(outer, mark.holes, lookup, mark.value))
+            return false;
+        auto box = bounds(outer);
+        mark.a = mark.position = box.low;
+        mark.b = box.high;
+        return true;
+    };
+    return mark.outline ? update(*mark.outline) : update(source);
+}
+
 bool region(const Shape &outer, const std::vector<int> &holes, const Lookup &lookup, double &area) {
     auto root = contour(outer);
     if (!root)
