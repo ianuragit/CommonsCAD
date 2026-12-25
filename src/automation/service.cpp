@@ -12,7 +12,11 @@
 namespace cad {
 Obj DocumentService::call(Session &session, QString tool, Obj input) {
     try {
+        if (session.expiry.hasExpired())
+            session.revoke();
         session.preview.clear();
+        if (session.cancellation && session.cancellation->load())
+            throw Failure{"CANCELLED", "request"};
         auto registry = tools();
         if (input.contains("api"))
             require(input["api"] == 1, "api", "UNSUPPORTED_VERSION");
@@ -41,6 +45,7 @@ Obj DocumentService::call(Session &session, QString tool, Obj input) {
             require(input["doc"] == handle, "doc", "DOCUMENT_NOT_FOUND");
             if (tool == "cad_query") {
                 data = query(input);
+                session.checkpoint();
                 if (input["query"] == "summary") {
                     Arr grants{"inspect"};
                     if (session.edit)
@@ -59,12 +64,16 @@ Obj DocumentService::call(Session &session, QString tool, Obj input) {
                 return mutate(session, tool, input);
         }
         Obj response{{"ok", true}, {"data", data}};
+        if (tool == "cad_query")
+            response["untrusted"] = Arr{"data"};
         if (session.inspect) {
             response["doc"] = handle;
             response["rev"] = drawing.revision();
         }
         return response;
     } catch (Failure f) {
+        if (tool == "cad_files" && session.cancellation && session.cancellation->load())
+            f = {"CANCELLED", "request"};
         auto response = error(f);
         if (session.inspect && f.code == "STALE_REVISION" && input.contains("baseRev")) {
             auto reason = response["error"].toObject();
@@ -95,6 +104,13 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
     }
     require(input["baseRev"] == drawing.revision(), "baseRev", "STALE_REVISION");
     Obj data{{"mode", input["mode"]}};
+    if (tool == "cad_files") {
+        session.destination.cancellation = session.exportPath.cancellation = session.cancellation;
+        if (session.expiry < session.destination.expiry)
+            session.destination.expiry = session.expiry;
+        if (session.expiry < session.exportPath.expiry)
+            session.exportPath.expiry = session.expiry;
+    }
     if (tool == "cad_files" && input["action"] == "export") {
         require(!session.exportPath.isEmpty(), "exportNew", "PERMISSION_DENIED");
         require(validGrant(session.exportPath), "destination", "PATH_NOT_GRANTED");
@@ -126,8 +142,10 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                 "STALE_REVISION");
         require(session.desktop || entry->origin == session.id, "undoId", "APPROVAL_REQUIRED");
         data["undoId"] = input["undoId"];
-        if (commit)
+        if (commit) {
+            session.checkpoint();
             drawing.replay(redo);
+        }
     } else {
         Arr steps = tool == "cad_execute" ? Arr{input} : input["commands"].toArray();
         Patch patch;
@@ -138,6 +156,9 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         Obj results, output;
         QMap<QString, int> aliases;
         for (int i = 0; i < steps.size(); ++i) {
+            if (session.progress && i % 16 == 0)
+                session.progress(i, int(steps.size()));
+            session.checkpoint();
             auto step = steps.at(i).toObject();
             try {
                 auto name = step["command"].toString();
@@ -573,6 +594,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
         if (!results.empty())
             data["results"] = results;
         if (commit) {
+            session.checkpoint();
             drawing.commit(std::move(patch),
                            session.desktop ? "Desktop" : session.id.toStdString());
             data["undoId"] = "u" + QString::number(drawing.revision());

@@ -92,6 +92,7 @@ static const QMap<QString, QString> remedies = {
     {"DOCUMENT_NOT_FOUND", "Get a current document handle from cad_session."},
     {"DEGENERATE_GEOMETRY", "Use distinct points and positive lengths above tolerance."},
     {"STALE_REVISION", "Query changes since baseRev and review before resubmitting."},
+    {"CANCELLED", "No change committed. Inspect current revision before starting a new request."},
     {"RESYNC_REQUIRED", "Refresh summary and start a new query."},
     {"RESOURCE_LIMIT", "Reduce the input size or split the work."},
     {"RESPONSE_TOO_LARGE", "Reduce limit or project fewer fields."},
@@ -869,6 +870,7 @@ static Obj buildCommands() {
     for (auto key : result.keys()) {
         auto entry = result.value(key).toObject();
         auto errors = entry.value("errors").toArray();
+        errors.append("CANCELLED");
         errors.append("UNSUPPORTED_ENTITY");
         errors.append("RESOURCE_LIMIT");
         if (key == "draw.hatch")
@@ -958,13 +960,18 @@ static Obj buildTools() {
              {{"action", choice({"undo", "redo"})}, {"undoId", text()}});
     add("cad_query",
         "Inspect summary, projected entities, measurements, history or incremental changes. "
-        "Topology uses explicit ids, gapMm defaults to 0.1.",
+        "Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for "
+        "named points. Validate reports orphans, optional topology for ids and DXF preflight for "
+        "version. Use selected on entity pages for the current desktop selection.",
         object({{"api", api},
                 {"doc", text()},
                 {"query", choice({"summary", "entities", "measure", "changes", "history", "layers",
                                   "ui_state", "selection", "intersections", "topology", "fillets",
-                                  "constraints", "region", "drafting", "blocks", "fragment"})},
+                                  "constraints", "region", "drafting", "blocks", "fragment",
+                                  "features", "entity", "validate"})},
                 {"baseRev", revision},
+                {"version", choice({"2000", "2013"})},
+                {"selected", type("boolean")},
                 {"since", revision},
                 {"gapMm", Obj{{"type", "number"}, {"minimum", 0}, {"maximum", 1e6}}},
                 {"layer", text()},
@@ -1012,7 +1019,10 @@ static Obj buildTools() {
                                  "max",      "features",    "position", "sweep",      "startAngle",
                                  "vertices", "bulges",      "controls", "attributes", "weights",
                                  "knots",    "constraints", "degree",   "closed",     "rx",
-                                 "ry",       "angle",       "name",     "scale",      "parts"}),
+                                 "ry",       "angle",       "name",     "scale",      "parts",
+                                 "text",     "style",       "height",   "tips",       "symbol",
+                                 "entity",   "other",       "holes",    "boundary",   "pattern",
+                                 "origin",   "spacing",     "axis",     "vertex"}),
                          1, 15)},
                 {"cursor", text()},
                 {"limit", Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}},

@@ -1424,3 +1424,197 @@ TEST_CASE("tangency projections reject contacts outside a trimmed curve") {
     CHECK(follow(point, arc, {1, "pointOn"}, {}) == Status::valid);
     CHECK(std::get<Node>(point).position.y == 5);
 }
+
+TEST_CASE("pinned fresh outputs reject a concurrent file and changed parent at commit") {
+    QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    QDir root(folder.path());
+    REQUIRE(root.mkdir("approved"));
+    auto path = root.filePath("approved/profile.pdf");
+    auto grant = newFileGrant(path);
+    REQUIRE(validGrant(grant));
+    {
+        FreshOutput file(grant);
+        auto out = file.open();
+        REQUIRE(out);
+        REQUIRE(out->write("first") == 5);
+        QFile other(path);
+        REQUIRE(other.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        REQUIRE(other.write("preserve") == 8);
+        other.close();
+        CHECK_FALSE(file.commit());
+        REQUIRE(other.open(QIODevice::ReadOnly));
+        CHECK(other.readAll() == "preserve");
+        other.close();
+        REQUIRE(other.remove());
+    }
+#ifndef Q_OS_WIN
+    {
+        FreshOutput file(grant);
+        auto out = file.open();
+        REQUIRE(out);
+        REQUIRE(out->write("data") == 4);
+        REQUIRE(root.rename("approved", "moved"));
+        REQUIRE(root.mkdir("approved"));
+        CHECK_FALSE(validGrant(grant));
+        CHECK_FALSE(file.commit());
+        CHECK_FALSE(QFile::exists(path));
+    }
+    CHECK(QDir(root.filePath("moved")).entryList(QDir::Files | QDir::Hidden).empty());
+#else
+    CHECK(newFileGrant(root.filePath("NUL.pdf")).isEmpty());
+    CHECK(newFileGrant(root.filePath("file:stream.pdf")).isEmpty());
+#endif
+}
+
+TEST_CASE("expired sessions drop pending grants and cannot replay a previous write") {
+    QTemporaryDir folder;
+    REQUIRE(folder.isValid());
+    DocumentService service;
+    Session s{true, true, false, true};
+    auto path = folder.filePath("view.pdf");
+    s.exportPath = newFileGrant(path);
+    REQUIRE(validGrant(s.exportPath));
+    Obj q{{"api", 1},
+          {"doc", "d1"},
+          {"baseRev", 0},
+          {"mode", "commit"},
+          {"requestId", "first"},
+          {"command", "draw.line"},
+          {"args", Obj{{"start", Arr{0, 0}}, {"end", Arr{10, 20}}}}};
+    REQUIRE(service.call(s, "cad_execute", q)["ok"].toBool());
+    s.expiry = QDeadlineTimer(0);
+    CHECK(service.call(s, "cad_execute", q)["error"].toObject()["code"] == "PERMISSION_DENIED");
+    CHECK(s.receipts.empty());
+    CHECK(s.exportPath.isEmpty());
+    CHECK_FALSE(s.destructive);
+    CHECK(service
+              .call(s, "cad_files",
+                    {{"api", 1},
+                     {"doc", "d1"},
+                     {"baseRev", 1},
+                     {"mode", "commit"},
+                     {"requestId", "second"},
+                     {"action", "export"}})["error"]
+              .toObject()["code"] == "PERMISSION_DENIED");
+    CHECK_FALSE(QFile::exists(path));
+    CHECK(service.model().revision() == 1);
+}
+
+TEST_CASE("selection pages are invalidated on a selection-only change and preflight reports loss") {
+    DocumentService d;
+    Session s{true, true, true};
+    REQUIRE(d.call(s, "cad_batch",
+                   {{"api", 1},
+                    {"doc", "d1"},
+                    {"baseRev", 0},
+                    {"mode", "commit"},
+                    {"requestId", "create"},
+                    {"commands",
+                     Arr{schema("draw.line")["example"], schema("draw.circle")["example"]}}})["ok"]
+                .toBool());
+    d.setUiState({{"ids", Arr{"e2", "e1"}}, {"doc", "d1"}, {"rev", 1}});
+    Obj query{{"api", 1}, {"doc", "d1"}, {"query", "entities"}, {"selected", true}, {"limit", 1}};
+    auto first = d.call(s, "cad_query", query)["data"].toObject();
+    REQUIRE(first["total"] == 2);
+    query["cursor"] = first["cursor"];
+    d.setUiState({{"ids", Arr{"e2"}}, {"doc", "d1"}, {"rev", 1}});
+    CHECK(d.call(s, "cad_query", query)["error"].toObject()["code"] == "RESYNC_REQUIRED");
+    query.remove("cursor");
+    CHECK(d.call(s, "cad_query", query)["data"].toObject()["total"] == 1);
+    auto driver = schema("constraint.set")["example"].toObject();
+    REQUIRE(d.call(s, "cad_batch",
+                   {{"api", 1},
+                    {"doc", "d1"},
+                    {"baseRev", 1},
+                    {"mode", "commit"},
+                    {"requestId", "drive"},
+                    {"commands", Arr{driver}}})["ok"]
+                .toBool());
+    auto before = d.native();
+    auto result =
+        d.call(s, "cad_query",
+               {{"api", 1}, {"doc", "d1"}, {"query", "validate"}, {"version", "2013"}})["data"]
+            .toObject();
+    CHECK(result["constrained"] == 1);
+    CHECK(result["dxf"].toObject()["firstError"].toObject()["code"] == "LOSSY_EXPORT");
+    CHECK(before == d.native());
+}
+TEST_CASE("a saved drawing survives full mixed history replay including layer properties") {
+    DocumentService d;
+    Session owner{true, true, true};
+    auto run = [&](QString tool, Obj args) {
+        args["api"] = 1;
+        args["doc"] = "d1";
+        args["baseRev"] = d.model().revision();
+        args["requestId"] = uuid();
+        args["mode"] = "commit";
+        return d.call(owner, tool, args)["ok"].toBool();
+    };
+    auto initial = d.native();
+    Obj middle;
+    for (int i = 0; i < 120; ++i) {
+        if (i % 2 == 0) {
+            REQUIRE(run(
+                "cad_execute",
+                {{"command", "layer.set"},
+                 {"args", Obj{{"name", "Parts"}, {"locked", false}, {"visible", i % 4 == 0}}}}));
+        } else
+            REQUIRE(run("cad_execute", schema("draw.line")["example"].toObject()));
+        if (i == 59) {
+            d.saved();
+            middle = d.native();
+        }
+    }
+    auto final = d.native();
+    for (int i = 120; i >= 1; --i) {
+        REQUIRE(run("cad_history", {{"action", "undo"}, {"undoId", "u" + QString::number(i)}}));
+        CHECK(d.model().dirty() == (i != 61));
+        if (i == 61)
+            CHECK(d.native() == middle);
+    }
+    CHECK(d.native() == initial);
+    for (int i = 1; i <= 120; ++i) {
+        REQUIRE(run("cad_history", {{"action", "redo"}, {"undoId", "u" + QString::number(i)}}));
+        CHECK(d.model().dirty() == (i != 60));
+        if (i == 60)
+            CHECK(d.native() == middle);
+    }
+    CHECK(d.native() == final);
+    REQUIRE(run("cad_history", {{"action", "undo"}, {"undoId", "u120"}}));
+    REQUIRE(run("cad_execute", schema("draw.circle")["example"].toObject()));
+    CHECK_FALSE(d.model().top(true));
+}
+
+TEST_CASE("cooperative cancellation discards staged commands and permits a fresh retry") {
+    DocumentService d;
+    Session s{true, true};
+    s.cancellation = std::make_shared<std::atomic_bool>(false);
+    Arr commands;
+    for (int i = 0; i < 32; ++i)
+        commands.append(schema("draw.line")["example"]);
+    Obj batch{{"api", 1},
+              {"doc", "d1"},
+              {"mode", "commit"},
+              {"baseRev", 0},
+              {"requestId", "geometry"},
+              {"commands", commands}};
+    s.progress = [&](int n, int total) {
+        CHECK(total == 32);
+        if (n == 16)
+            s.cancellation->store(true);
+    };
+    auto reply = d.call(s, "cad_batch", batch);
+    CHECK(reply["error"].toObject()["code"] == "CANCELLED");
+    CHECK(reply["rev"] == 0);
+    CHECK(d.model().entities().empty());
+    CHECK(d.model().nextId() == 1);
+    CHECK_FALSE(d.model().top());
+    CHECK(s.receipts.empty());
+    s.progress = {};
+    s.cancellation->store(false);
+    auto done = d.call(s, "cad_batch", batch);
+    CHECK(done["rev"] == 1);
+    CHECK(d.model().entities().size() == 32);
+    CHECK(d.call(s, "cad_batch", batch) == done);
+}

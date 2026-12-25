@@ -197,24 +197,21 @@ Obj saveTracked(const DocumentService &source, const QString &destination, FileR
         track = {QFileInfo(path).canonicalFilePath(), digest(compact(source.native()))};
     return response;
 }
-Obj saveDrawing(const DocumentService &source, const QString &destination, bool replace) {
+Obj saveDrawing(const DocumentService &source, const FileTarget &target, bool replace) {
     auto bytes = compact(source.native());
     if (bytes.size() > 32 * 1024 * 1024)
         return error({"RESOURCE_LIMIT", "drawing"});
     if (replace) {
-        QSaveFile f(destination);
+        QSaveFile f(target.path);
         if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
             return error({"FILE_ERROR", "destination"});
     } else {
-        if (!validGrant(destination))
+        if (!validGrant(target))
             return error({"PATH_NOT_GRANTED", "destination"});
-        QTemporaryFile f(QFileInfo(destination).absolutePath() + "/.commonscad-XXXXXX");
-        if (!f.open() || f.write(bytes) != bytes.size() || !f.flush())
+        FreshOutput fresh(target);
+        auto file = fresh.open();
+        if (!file || file->write(bytes) != bytes.size() || !fresh.commit())
             return error({"FILE_ERROR", "destination"});
-        f.close();
-        if (!validGrant(destination) || !f.rename(destination))
-            return error({"FILE_ERROR", "destination"});
-        f.setAutoRemove(false);
     }
     return {{"ok", true}};
 }

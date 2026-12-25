@@ -78,10 +78,11 @@ static void renderLayouts(QPdfWriter &pdf, const Document &model, const Arr &lay
     }
     require(painter.end(), "pdf", "FILE_ERROR");
 }
-Obj plot(const Document &model, const QString &destination, double scale, int dpi, bool replace,
+Obj plot(const Document &model, const FileTarget &target, double scale, int dpi, bool replace,
          bool preview, int version, Arr layouts) {
+    const auto &destination = target.path;
     if (!replace && !preview)
-        require(validGrant(destination), "destination", "PATH_NOT_GRANTED");
+        require(validGrant(target), "destination", "PATH_NOT_GRANTED");
     auto format = QFileInfo(destination).suffix().toLower();
     Arr pages;
     for (auto name : layouts) {
@@ -94,19 +95,12 @@ Obj plot(const Document &model, const QString &destination, double scale, int dp
         auto bytes = writeDxf(model, version);
         if (!preview) {
             QSaveFile overwrite(destination);
-            QTemporaryFile fresh(QFileInfo(destination).absolutePath() + "/.export-XXXXXX");
-            if (replace) {
-                require(overwrite.open(QIODevice::WriteOnly) &&
-                            overwrite.write(bytes) == bytes.size() && overwrite.commit(),
-                        "destination", "FILE_ERROR");
-            } else {
-                require(fresh.open() && fresh.write(bytes) == bytes.size() && fresh.flush(),
-                        "destination", "FILE_ERROR");
-                fresh.close();
-                require(validGrant(destination) && fresh.rename(destination), "destination",
-                        "FILE_ERROR");
-                fresh.setAutoRemove(false);
-            }
+            FreshOutput fresh(target);
+            auto out = replace ? static_cast<QFileDevice *>(&overwrite) : fresh.open();
+            require(out && (!replace || overwrite.open(QIODevice::WriteOnly)) &&
+                        out->write(bytes) == bytes.size() &&
+                        (replace ? overwrite.commit() : fresh.commit()),
+                    "destination", "FILE_ERROR");
         }
         return {{"format", "dxf"},
                 {"version", version},
@@ -146,11 +140,9 @@ Obj plot(const Document &model, const QString &destination, double scale, int dp
     if (preview)
         return report;
     QSaveFile overwrite(destination);
-    QTemporaryFile fresh(QFileInfo(destination).absolutePath() + "/.export-XXXXXX");
-    QFileDevice *out =
-        replace ? static_cast<QFileDevice *>(&overwrite) : static_cast<QFileDevice *>(&fresh);
-    require(replace ? overwrite.open(QIODevice::WriteOnly) : fresh.open(), "destination",
-            "FILE_ERROR");
+    FreshOutput fresh(target);
+    auto out = replace ? static_cast<QFileDevice *>(&overwrite) : fresh.open();
+    require(out && (!replace || overwrite.open(QIODevice::WriteOnly)), "destination", "FILE_ERROR");
     if (format == "pdf") {
         QPdfWriter pdf(out);
         pdf.setResolution(720);
@@ -182,14 +174,7 @@ Obj plot(const Document &model, const QString &destination, double scale, int dp
         require(image.save(out, "PNG"), "image", "FILE_ERROR");
     }
     require(out->error() == QFileDevice::NoError && out->size() > 0, "write", "FILE_ERROR");
-    if (replace)
-        require(overwrite.commit(), "destination", "FILE_ERROR");
-    else {
-        require(fresh.flush(), "destination", "FILE_ERROR");
-        fresh.close();
-        require(validGrant(destination) && fresh.rename(destination), "destination", "FILE_ERROR");
-        fresh.setAutoRemove(false);
-    }
+    require(replace ? overwrite.commit() : fresh.commit(), "destination", "FILE_ERROR");
     return report;
 }
 } // namespace cad

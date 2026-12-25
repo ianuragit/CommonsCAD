@@ -2,6 +2,7 @@
 #include "endpoint.h"
 #include "io/grant.h"
 #include <QDateTime>
+#include <QFileInfo>
 namespace cad {
 Bridge::Bridge(DocumentService &service, QObject *parent) : QObject(parent), service(service) {
     server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -55,7 +56,7 @@ void Bridge::approve(bool edit) {
     timer.start(600000);
     allowance = 120;
     rateWindow = QDeadlineTimer(1000);
-    expiry = QDeadlineTimer(600000);
+    session.expiry = expiry = QDeadlineTimer(600000);
     peer->write(credential.toUtf8() + "\n");
     status(edit ? tr("Connected • inspect and edit • 10 min")
                 : tr("Connected • inspect only • 10 min"));
@@ -67,6 +68,7 @@ bool Bridge::allowExport(const QString &id, const QString &path) {
     if (!QStringList{"pdf", "png", "svg", "dxf"}.contains(suffix))
         return false;
     session.exportPath = newFileGrant(path);
+    session.exportPath.expiry = expiry;
     if (session.exportPath.isEmpty())
         return false;
     status(tr("Connected • %1 • one new %2 export")

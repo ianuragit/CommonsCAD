@@ -1,12 +1,22 @@
 #pragma once
 #include "commands/geometry.h"
+#include "io/grant.h"
 #include <QQueue>
 #include <QUuid>
+#include <functional>
 namespace cad {
 inline QString uuid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
 struct Session {
     bool inspect = false, edit = false, desktop = false, destructive = false;
-    QString id = uuid(), destination, exportPath;
+    QString id = uuid();
+    FileTarget destination, exportPath;
+    QDeadlineTimer expiry{QDeadlineTimer::Forever};
+    std::shared_ptr<std::atomic_bool> cancellation;
+    std::function<void(int, int)> progress;
+    void checkpoint() const {
+        require(!expiry.hasExpired(), "connection", "PERMISSION_DENIED");
+        require(!cancellation || !cancellation->load(), "request", "CANCELLED");
+    }
     struct Receipt {
         QByteArray hash;
         Obj outcome;
@@ -16,7 +26,7 @@ struct Session {
     std::vector<Entity> preview;
     void revoke() {
         preview.clear();
-        inspect = edit = destructive = false;
+        inspect = edit = destructive = desktop = false;
         destination.clear();
         exportPath.clear();
         receipts.clear();

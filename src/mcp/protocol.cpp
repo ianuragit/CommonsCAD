@@ -1,5 +1,6 @@
 #include "protocol.h"
 #include "automation/endpoint.h"
+#include "inbox.h"
 #include "io/grant.h"
 #include "io/native.h"
 #include <QDeadlineTimer>
@@ -10,6 +11,7 @@
 #include <QLocalSocket>
 #include <QRegularExpression>
 #include <iostream>
+#include <thread>
 namespace cad {
 int output(Obj result) {
     std::cout << compact(result).constData() << std::endl;
@@ -114,6 +116,37 @@ int serve(Dispatch call, bool mcp) {
     }
     return line.isEmpty() ? 0 : 2;
 }
+static int headless(Dispatch call, Session &session) {
+    Inbox inbox;
+    Protocol protocol(call, true);
+    std::thread reader([&] { inbox.read(); });
+    Inbox::Frame frame;
+    while (inbox.next(frame)) {
+        session.cancellation = frame.cancel;
+        auto request = QJsonDocument::fromJson(frame.line).object();
+        auto params = request.value("params").toObject();
+        auto token = params.value("_meta").toObject().value("progressToken");
+        if (request["method"] == "tools/call" && params["name"] == "cad_batch" &&
+            (token.isDouble() || (token.isString() && token.toString().size() <= 128))) {
+            session.progress = [token](int n, int total) {
+                output(
+                    {{"jsonrpc", "2.0"},
+                     {"method", "notifications/progress"},
+                     {"params", Obj{{"progressToken", token}, {"progress", n}, {"total", total}}}});
+            };
+        }
+        auto reply = protocol.reply(frame.line);
+        if (session.progress && reply["result"].toObject().value("isError") == false) {
+            auto n = int(params["arguments"].toObject()["commands"].toArray().size());
+            session.progress(n, n);
+        }
+        session.progress = {};
+        if (!reply.empty())
+            output(reply);
+    }
+    reader.join();
+    return inbox.exitCode();
+}
 int launch(QStringList args, bool mcp) {
     // The offscreen font database on a clean system may be empty.
     auto fontId = QFontDatabase::addApplicationFont(":/DejaVuSans.ttf");
@@ -214,7 +247,7 @@ int launch(QStringList args, bool mcp) {
     }
     Dispatch call = [&](QString name, Obj input) { return service.call(session, name, input); };
     if (args == (mcp ? QStringList{"--stdio", "--headless"} : QStringList{"serve", "--stdio"}))
-        return serve(call, mcp);
+        return mcp ? headless(call, session) : serve(call, false);
     if (!mcp && !args.isEmpty()) {
         if (args[0] == "convert" && args.size() >= 3) {
             session.inspect = true;

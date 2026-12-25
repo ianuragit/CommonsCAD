@@ -3,6 +3,7 @@
 #include "commands/drafting.h"
 #include "document/association.h"
 #include "geometry/contours.h"
+#include "inspection.h"
 #include "service.h"
 #include "topology.h"
 #include <QCryptographicHash>
@@ -17,7 +18,15 @@ Obj DocumentService::query(Obj q) const {
     require(!q.contains("baseRev") || q["baseRev"] == rev, "baseRev", "STALE_REVISION");
     Obj result;
     int budget = q["bytes"].toInt(8192);
-    if (name == "topology")
+    if (name == "features" || name == "entity") {
+        auto ids = q["ids"].toArray();
+        require(ids.size() == 1, "ids");
+        auto entity = byId(drawing.entities(), entityNumber(ids[0]));
+        require(entity, "ids");
+        result = inspectFeatures(drawing, *entity);
+    } else if (name == "validate")
+        result = inspectDrawing(drawing, q);
+    else if (name == "topology")
         result = topology(drawing, q["ids"].toArray(), q.value("gapMm").toDouble(.1));
     else if (name == "fragment")
         result = copyFragment(drawing, q["ids"].toArray());
@@ -177,6 +186,13 @@ Obj DocumentService::query(Obj q) const {
             }
         result["changes"] = changes;
     } else {
+        Arr selection;
+        if (q.value("selected").toBool()) {
+            require(uiState["ids"].isArray() && uiState["rev"] == rev && uiState["doc"] == handle,
+                    "selection", "UI_BUSY");
+            selection = uiState["ids"].toArray();
+            q["selectionIds"] = selection;
+        }
         int offset = 0;
         auto cursorPrefix = [this, rev, q]() {
             auto filters = q;
@@ -232,6 +248,8 @@ Obj DocumentService::query(Obj q) const {
                 continue;
             if (region && q.contains("window") &&
                 !windowHit(e.shape, *region, q["window"] == "cross"))
+                continue;
+            if (q.value("selected").toBool() && !selection.contains(identifier(e.id)))
                 continue;
             if (!ids.empty() && !ids.contains(identifier(e.id)))
                 continue;

@@ -79,6 +79,23 @@ def run(executable, path):
         assert warm <= baseline * .2
         page = call("cad_query", **target, query="entities", limit=1000)
         assert len(encode(page["data"])) <= 8192 and page["data"]["cursor"]
+        # A separate correctness probe after the four measured exchanges.
+        filters = dict(query="entities", bounds=[[44500, 0], [44755, 1]], type="line",
+                       fields=["id","start"], limit=51, bytes=1024, baseRev=1)
+        ids = []
+        for _ in range(50):
+            result = call("cad_query", **target, **filters)
+            page = result["data"]
+            assert result["rev"] == 1 and len(encode(page)) <= 1024 and page["total"] == 256
+            assert page["items"]
+            for item in page["items"]:
+                index = 44500 + len(ids)
+                assert item == dict(id=f"e{index+1}", start=[index,0])
+                ids.append(item["id"])
+            if "cursor" not in page:
+                break
+            filters["cursor"] = page["cursor"]
+        assert len(ids) == 256 and "cursor" not in page
         process.stdin.close()
         assert process.wait(timeout=5) == 0
     with subprocess.Popen([executable, "--stdio", "--headless", "--workspace", "memory",

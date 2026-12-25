@@ -8,6 +8,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -179,6 +180,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -375,6 +377,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -546,6 +549,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -717,6 +721,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -902,6 +907,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1087,6 +1093,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1258,6 +1265,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1429,6 +1437,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1600,6 +1609,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1771,6 +1781,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -1942,6 +1953,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -2120,6 +2132,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -2291,6 +2304,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -2379,6 +2393,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -2542,6 +2557,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -2608,6 +2624,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -2667,6 +2684,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -2733,6 +2751,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "DEPENDENCY_CYCLE",
@@ -2842,6 +2861,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "DEPENDENCY_CYCLE",
@@ -2998,6 +3018,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT",
@@ -3110,6 +3131,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3198,6 +3220,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3286,6 +3309,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -3404,6 +3428,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3484,6 +3509,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3558,6 +3584,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3634,6 +3661,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3749,6 +3777,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3853,6 +3882,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -3937,6 +3967,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "INVALID_REGION"
@@ -4105,6 +4136,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4276,6 +4308,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4469,6 +4502,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4551,6 +4585,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4618,6 +4653,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4701,6 +4737,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4800,6 +4837,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -4901,6 +4939,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5008,6 +5047,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5108,6 +5148,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5192,6 +5233,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5274,6 +5316,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5365,6 +5408,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5491,6 +5535,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5591,6 +5636,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5705,6 +5751,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5864,6 +5911,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -5963,6 +6011,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6062,6 +6111,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6146,6 +6196,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6230,6 +6281,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "INCOMPLETE_SELECTION"
@@ -6318,6 +6370,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6389,6 +6442,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "HIDDEN_LAYER"
@@ -6451,6 +6505,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6514,6 +6569,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6578,6 +6634,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6642,6 +6699,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6706,6 +6764,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6806,6 +6865,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -6987,6 +7047,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7128,6 +7189,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7280,6 +7342,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7385,6 +7448,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "BLOCK_REFERENCE",
@@ -7486,6 +7550,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7576,6 +7641,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7709,6 +7775,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7790,6 +7857,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7881,6 +7949,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -7957,6 +8026,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8033,6 +8103,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8143,6 +8214,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8269,6 +8341,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8383,6 +8456,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8473,6 +8547,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "DISCONNECTED",
@@ -8575,6 +8650,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8658,6 +8734,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8741,6 +8818,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8852,6 +8930,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -8963,6 +9042,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9052,6 +9132,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9143,6 +9224,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9248,6 +9330,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9347,6 +9430,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9430,6 +9514,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9513,6 +9598,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9589,6 +9675,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9687,6 +9774,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9785,6 +9873,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9868,6 +9957,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -9973,6 +10063,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -10088,6 +10179,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -10171,6 +10263,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -10291,6 +10384,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "CONSTRAINT_CONFLICT"
@@ -10389,6 +10483,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT",
       "DEPENDENCY_CYCLE",
@@ -10456,6 +10551,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -10589,6 +10685,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -10645,6 +10742,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -10723,6 +10821,7 @@
       "STALE_REVISION",
       "PERMISSION_DENIED",
       "LOCKED_LAYER",
+      "CANCELLED",
       "UNSUPPORTED_ENTITY",
       "RESOURCE_LIMIT"
     ],
@@ -10809,6 +10908,12 @@
     "guide": "cadapp://errors/BLOCK_REFERENCE",
     "message": "block reference",
     "remedy": "Check the block name. Define referenced blocks first and remove all uses before deleting a definition."
+  },
+  "cadapp://errors/CANCELLED": {
+    "code": "CANCELLED",
+    "guide": "cadapp://errors/CANCELLED",
+    "message": "cancelled",
+    "remedy": "No change committed. Inspect current revision before starting a new request."
   },
   "cadapp://errors/CONSTRAINT_CONFLICT": {
     "code": "CONSTRAINT_CONFLICT",
@@ -11099,6 +11204,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -11270,6 +11376,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -11466,6 +11573,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -11637,6 +11745,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -11808,6 +11917,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -11993,6 +12103,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -12178,6 +12289,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -12349,6 +12461,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -12520,6 +12633,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -12691,6 +12805,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -12862,6 +12977,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -13033,6 +13149,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -13211,6 +13328,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -13382,6 +13500,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -13470,6 +13589,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -13633,6 +13753,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -13699,6 +13820,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -13758,6 +13880,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -13824,6 +13947,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "DEPENDENCY_CYCLE",
@@ -13933,6 +14057,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "DEPENDENCY_CYCLE",
@@ -14089,6 +14214,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT",
@@ -14201,6 +14327,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14289,6 +14416,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14377,6 +14505,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -14495,6 +14624,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14575,6 +14705,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14649,6 +14780,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14725,6 +14857,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14840,6 +14973,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -14944,6 +15078,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15028,6 +15163,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "INVALID_REGION"
@@ -15196,6 +15332,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15367,6 +15504,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15560,6 +15698,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15642,6 +15781,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15709,6 +15849,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15792,6 +15933,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15891,6 +16033,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -15992,6 +16135,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16099,6 +16243,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16199,6 +16344,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16283,6 +16429,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16365,6 +16512,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16456,6 +16604,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16582,6 +16731,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16682,6 +16832,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16796,6 +16947,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -16955,6 +17107,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17054,6 +17207,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17153,6 +17307,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17237,6 +17392,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17321,6 +17477,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "INCOMPLETE_SELECTION"
@@ -17409,6 +17566,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17480,6 +17638,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "HIDDEN_LAYER"
@@ -17542,6 +17701,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17605,6 +17765,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17669,6 +17830,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17733,6 +17895,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17797,6 +17960,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -17897,6 +18061,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -18078,6 +18243,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18219,6 +18385,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18371,6 +18538,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18476,6 +18644,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "BLOCK_REFERENCE",
@@ -18577,6 +18746,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18667,6 +18837,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18800,6 +18971,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18881,6 +19053,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -18972,6 +19145,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19048,6 +19222,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19124,6 +19299,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19234,6 +19410,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19360,6 +19537,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19474,6 +19652,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19564,6 +19743,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "DISCONNECTED",
@@ -19666,6 +19846,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19749,6 +19930,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19832,6 +20014,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -19943,6 +20126,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20054,6 +20238,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20143,6 +20328,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20234,6 +20420,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20339,6 +20526,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20438,6 +20626,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20521,6 +20710,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20604,6 +20794,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20680,6 +20871,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20778,6 +20970,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20876,6 +21069,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -20959,6 +21153,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -21064,6 +21259,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -21179,6 +21375,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -21262,6 +21459,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -21382,6 +21580,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "CONSTRAINT_CONFLICT"
@@ -21480,6 +21679,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT",
           "DEPENDENCY_CYCLE",
@@ -21547,6 +21747,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -21680,6 +21881,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -21736,6 +21938,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -21814,6 +22017,7 @@
           "STALE_REVISION",
           "PERMISSION_DENIED",
           "LOCKED_LAYER",
+          "CANCELLED",
           "UNSUPPORTED_ENTITY",
           "RESOURCE_LIMIT"
         ],
@@ -22287,7 +22491,7 @@
           "openWorldHint": false,
           "readOnlyHint": true
         },
-        "description": "Inspect summary, projected entities, measurements, history or incremental changes. Topology uses explicit ids, gapMm defaults to 0.1.",
+        "description": "Inspect summary, projected entities, measurements, history or incremental changes. Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for named points. Validate reports orphans, optional topology for ids and DXF preflight for version. Use selected on entity pages for the current desktop selection.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -22374,7 +22578,21 @@
                   "angle",
                   "name",
                   "scale",
-                  "parts"
+                  "parts",
+                  "text",
+                  "style",
+                  "height",
+                  "tips",
+                  "symbol",
+                  "entity",
+                  "other",
+                  "holes",
+                  "boundary",
+                  "pattern",
+                  "origin",
+                  "spacing",
+                  "axis",
+                  "vertex"
                 ],
                 "type": "string"
               },
@@ -22434,7 +22652,10 @@
                 "region",
                 "drafting",
                 "blocks",
-                "fragment"
+                "fragment",
+                "features",
+                "entity",
+                "validate"
               ],
               "type": "string"
             },
@@ -22442,6 +22663,9 @@
               "maximum": 1000000000,
               "minimum": 1e-08,
               "type": "number"
+            },
+            "selected": {
+              "type": "boolean"
             },
             "since": {
               "maximum": 2147483647,
@@ -22479,6 +22703,13 @@
                 "dimension.ordinateY",
                 "dimension.angular",
                 "dimension.arcLength"
+              ],
+              "type": "string"
+            },
+            "version": {
+              "enum": [
+                "2000",
+                "2013"
               ],
               "type": "string"
             },

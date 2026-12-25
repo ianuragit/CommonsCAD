@@ -95,13 +95,32 @@ with subprocess.Popen([mcp, "--stdio", "--headless", *grant], stdin=subprocess.P
                            clientInfo=dict(name="test", version="1")))
     rpc("notifications/initialized", notify=True)
     assert tool("cad_session")["doc"] == "d1"
-    assert tool("cad_batch", **batch)["rev"] == 1
+    # Progress is opt-in. A late cancellation cannot undo the commit.
+    req = dict(jsonrpc="2.0", method="tools/call", id="commit",
+               params=dict(name="cad_batch", arguments=batch, _meta=dict(progressToken="draft")))
+    proc.stdin.write(json.dumps(req).encode() + b"\n")
+    proc.stdin.flush()
+    for n in (0, 2):
+        frame = json.loads(proc.stdout.readline())
+        assert frame == dict(jsonrpc="2.0", method="notifications/progress",
+                             params=dict(progressToken="draft", progress=n, total=2))
+    assert json.loads(proc.stdout.readline())["result"]["structuredContent"]["rev"] == 1
+    rpc("notifications/cancelled", dict(requestId="commit"), notify=True)
     history = tool("cad_query",api=1,doc="d1",query="history")["data"]
     assert history["undoOrigin"]=="Automation"
     assert tool("cad_batch", **batch)["rev"] == 1
     def query(**kwargs):
         return tool("cad_query", api=1, doc="d1", query="entities", **kwargs)
     assert query()["data"]["items"] == expected
+    assert query()["untrusted"] == ["data"]
+    for mode in ("features", "entity"):
+        detail = tool("cad_query", api=1, doc="d1", query=mode, ids=["e1"])["data"]
+        assert detail["points"] == {"start":[0,0],"end":[30,40],"midpoint":[15,20]}
+        assert detail["entity"] == expected[0] and detail["units"] == "mm"
+    report = tool("cad_query", api=1, doc="d1", query="validate", ids=["e1"], version="2000")["data"]
+    assert report["dxf"]["ok"] and report["dxf"]["bytes"] > 0
+    assert report["topology"]["components"][0]["status"] == "open"
+    assert report["orphaned"] == 0
     intersections = tool("cad_query",api=1,doc="d1",query="intersections",ids=["e1","e2"])
     assert intersections["data"]["kind"] == "discrete" and len(intersections["data"]["points"]) == 2
     page = query(limit=1)["data"]

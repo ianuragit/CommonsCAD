@@ -8,5 +8,5 @@ struct FileRevision {
 Obj readDrawing(DocumentService &target, const QString &source, FileRevision *track = nullptr,
                 const QString &inputUnits = {});
 Obj saveTracked(const DocumentService &source, const QString &destination, FileRevision &track);
-Obj saveDrawing(const DocumentService &source, const QString &destination, bool replace);
+Obj saveDrawing(const DocumentService &source, const FileTarget &target, bool replace);
 } // namespace cad
