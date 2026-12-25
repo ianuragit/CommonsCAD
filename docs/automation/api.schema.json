@@ -2763,7 +2763,7 @@
       "version": 1
     },
     "constraint.bind": {
-      "effect": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
+      "effect": "Bind a dimension to a length such as Pitch * 2, or a line angle within one turn to a signed formula such as 45 deg or -0.5 rad. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -2837,7 +2837,8 @@
               "diameter",
               "length",
               "distanceX",
-              "distanceY"
+              "distanceY",
+              "angle"
             ],
             "type": "string"
           }
@@ -2850,7 +2851,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
+      "instructions": "Bind a dimension to a length such as Pitch * 2, or a line angle within one turn to a signed formula such as 45 deg or -0.5 rad. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
       "name": "constraint.bind",
       "native": false,
       "outputSchema": {
@@ -4207,10 +4208,17 @@
             "minItems": 2,
             "type": "array"
           },
+          "pat": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
           "pattern": {
             "enum": [
               "solid",
-              "section"
+              "section",
+              "cross",
+              "custom"
             ],
             "type": "string"
           },
@@ -4227,7 +4235,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Select a circle, rectangle or closed polyline. For a compound loop select one line, arc or open polyline and list the remaining members in boundary in any order. Use at most 256 segments. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians.",
+      "instructions": "Select a circle, rectangle or closed polyline. For a compound loop select one line, arc or open polyline and list the remaining members in boundary in any order. Use at most 256 segments. Interior loops must not touch. Nested islands use even-odd fill. Angles in radians. Cross adds a perpendicular family. Custom requires pat, up to eight continuous PAT rows (degrees,x,y,shift,spacing). Spacing scales the first family.",
       "name": "draw.hatch",
       "native": true,
       "outputSchema": {
@@ -8497,7 +8505,7 @@
       "version": 1
     },
     "modify.hatch": {
-      "effect": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+      "effect": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Cross adds a perpendicular family. For custom supply pat with up to eight continuous PAT rows (degrees,x,y,shift,spacing). Existing links remain.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -8567,10 +8575,17 @@
             "minItems": 2,
             "type": "array"
           },
+          "pat": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
           "pattern": {
             "enum": [
               "section",
-              "solid"
+              "solid",
+              "cross",
+              "custom"
             ],
             "type": "string"
           },
@@ -8589,7 +8604,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Existing boundary links remain.",
+      "instructions": "Select an associative hatch. Set the solid or section pattern, world origin, angle in radians and spacing in mm. Cross adds a perpendicular family. For custom supply pat with up to eight continuous PAT rows (degrees,x,y,shift,spacing). Existing links remain.",
       "name": "modify.hatch",
       "native": false,
       "outputSchema": {
@@ -10817,7 +10832,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Set a scalar or length formula using identifiers, decimal literals, mm, cm, m, in, parentheses and + - * /. Use an ASCII identifier of at most 32 characters.",
+      "instructions": "Set a scalar, length or angle formula using identifiers, decimal literals, mm, cm, m, in, deg, rad, parentheses and + - * /. Use an ASCII identifier of at most 32 characters.",
       "name": "parameter.define",
       "native": false,
       "outputSchema": {
@@ -11597,7 +11612,7 @@
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Inspect summary, projected entities, measurements, history or incremental changes. Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for named points. Validate reports orphans, optional topology for ids and DXF preflight for version. Use selected on entity pages for the current desktop selection. Use receipt with previous session and requestId to confirm a commit after reconnect. Unknown does not establish rollback.",
+      "description": "Inspect summary, projected entities, measurements, history or incremental changes. Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for named points. Validate reports orphans, optional topology for ids and DXF preflight for version. Use component with one ID for linked sketch rank and freedom. Use selected on entity pages for the current desktop selection. Use receipt with previous session and requestId to confirm a commit after reconnect. Unknown does not establish rollback.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -11692,6 +11707,7 @@
                 "symbol",
                 "entity",
                 "other",
+                "pat",
                 "holes",
                 "boundary",
                 "pattern",
@@ -11762,7 +11778,8 @@
               "features",
               "entity",
               "validate",
-              "receipt"
+              "receipt",
+              "component"
             ],
             "type": "string"
           },

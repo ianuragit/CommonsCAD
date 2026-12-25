@@ -80,8 +80,10 @@ void solveNetwork(const sketch::Network &net, const Lookup &lookup,
         for (auto &[key, expression] : net.bindings) {
             auto q = values.evaluate(expression);
             bool signedValue = key.second == "distanceX" || key.second == "distanceY";
-            require(q.power == 1 && (signedValue || q.value > 0), identifier(key.first),
-                    "INVALID_EXPRESSION");
+            bool angular = key.second == "angle";
+            require(angular ? q.anglePower == 1 && std::abs(q.value) <= fullTurn
+                            : q.power == 1 && (signedValue || q.value > 0),
+                    identifier(key.first), "INVALID_EXPRESSION");
             if (!bound.contains(key.first))
                 bound.emplace(key.first, fetch(key.first));
             auto &e = bound.at(key.first);

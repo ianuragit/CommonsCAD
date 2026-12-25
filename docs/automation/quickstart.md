@@ -27,7 +27,7 @@ Use mode validate or preview before commit. A later modify.move step can use an 
 
 ## Attach
 
-In Automation & integration choose Connect external tools. Copy the configuration and start the local client within two minutes. Approve the expected pending connection for inspection or for inspection and edits. Use cad_session to confirm scope. Inspect ui_state or selection via cad_query. Stop automation revokes access. Approval lasts ten minutes. Opening or replacing a drawing closes the connection. After approval, Allow one new export can grant a single unused PDF, SVG, PNG or DXF destination. The client can preview or commit cad_files export and cannot choose a path or overwrite. Stop automation revokes any unused grant. Review local activity lists up to 64 requests with UTC time, tool, outcome and revision, held in memory. Clear local activity removes those records. The socket closes on more than 120 requests per one-second window. Clients may forward data to an external provider.
+In Automation & integration choose Connect external tools. Copy the configuration and start the local client within two minutes. The read-only field connection.configuration shows the same launch JSON until disconnect. It contains no credential. Approve the expected pending connection for inspection or for inspection and edits. Use cad_session to confirm scope. Inspect ui_state or selection via cad_query. Stop automation revokes access. Approval lasts ten minutes. Opening or replacing a drawing closes the connection. After approval, Allow one new export can grant a single unused PDF, SVG, PNG or DXF destination. The client can preview or commit cad_files export and cannot choose a path or overwrite. Stop automation revokes any unused grant. Review local activity lists up to 64 requests with UTC time, tool, outcome and revision, held in memory. Clear local activity removes those records. The socket closes on more than 120 requests per one-second window. Clients may forward data to an external provider.
 
 ## Focused queries
 
@@ -95,3 +95,7 @@ Save the session value from cad_session. If a connection fails after acknowledge
 ## Local guides
 
 Use Help > Local command and workflow reference. Type a command ID or part of a resource URI, choose a match and use Copy resource for the complete JSON. The Example workflow button opens the dimensioned plate. Commands, error remedies and the ten workflow resources are available offline via cad_guide. The calls in a recipe use a fresh fixture. Supply the API and current document handle, preview each write, then commit with the current revision and a fresh request ID. Keep paths outside the drawing payload and grant only the destinations you intend to use.
+
+## Inspect a linked sketch
+
+Call cad_query with `{"api":1,"doc":"d1","query":"component","ids":["e1"]}` using the current handle and one participating primitive. The result lists the source ID, member IDs, coordinate count, driver and relation ranks, remaining degrees of freedom and status. This covers validated directional links. For each individual link and formula request the constraints page with those IDs. Named lengths and angles are distinct. Use an explicit unit such as `30 deg` or `-0.5 rad` for constraint.bind with kind angle.

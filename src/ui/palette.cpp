@@ -175,7 +175,7 @@ void Palette::populate() {
                 box->addItem(option.toString());
             box->setCurrentText(val.toString());
             field = box;
-        } else if (key == "text") {
+        } else if (key == "text" || key == "pat") {
             auto edit = new QPlainTextEdit(val.toString());
             edit->setMaximumHeight(80);
             field = edit;
@@ -315,7 +315,8 @@ void Palette::apply(bool preview) {
             args[key] = menu->currentText();
         else {
             if (auto multiline = qobject_cast<QPlainTextEdit *>(field)) {
-                args[key] = multiline->toPlainText();
+                if (key != "pat" || !multiline->toPlainText().trimmed().isEmpty())
+                    args[key] = multiline->toPlainText();
                 continue;
             }
             auto text = qobject_cast<QLineEdit *>(field)->text();

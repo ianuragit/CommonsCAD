@@ -18,10 +18,7 @@ EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layer
     if (name == "modify.hatch") {
         auto mark = std::get_if<Annotation>(&shape);
         require(mark && mark->type == "hatch", "entity", "UNSUPPORTED_ENTITY");
-        mark->angle = args["angle"].toDouble();
-        mark->origin = point(args["origin"]);
-        mark->spacing = args["spacing"].toDouble();
-        mark->text = args["pattern"].toString().toStdString();
+        setHatchPattern(*mark, args);
         return result;
     }
     if (name == "modify.text" || name == "modify.annotation") {

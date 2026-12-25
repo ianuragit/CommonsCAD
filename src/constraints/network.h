@@ -18,6 +18,7 @@ struct Network {
 struct Quantity {
     double value;
     int power;
+    int anglePower = 0;
 };
 struct InvalidExpression {};
 struct DependencyCycle {};

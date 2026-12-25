@@ -329,7 +329,8 @@
                       "diameter",
                       "length",
                       "distanceX",
-                      "distanceY"
+                      "distanceY",
+                      "angle"
                     ],
                     "type": "string"
                   }
@@ -3153,10 +3154,17 @@
                 "minItems": 2,
                 "type": "array"
               },
+              "pat": {
+                "maxLength": 1024,
+                "minLength": 1,
+                "type": "string"
+              },
               "pattern": {
                 "enum": [
                   "solid",
-                  "section"
+                  "section",
+                  "cross",
+                  "custom"
                 ],
                 "type": "string"
               },

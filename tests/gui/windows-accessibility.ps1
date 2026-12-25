@@ -52,21 +52,30 @@ function Read-DrawingReply([int]$Id) {
 
 Invoke-DrawingButton 'Connect external tools'
 Invoke-DrawingButton 'Copy connection configuration'
-$endpoint = $null
-for ($attempt = 0; $attempt -lt 50; $attempt++) {
+$match = [System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::NameProperty, 'Local MCP configuration')
+$config = $null
+for ($attempt = 0; $attempt -lt 80; $attempt++) {
     Start-Sleep -Milliseconds 100
-    $text = Get-Clipboard -Raw
-    if ($text -and $text.StartsWith('{"mcpServers"')) {
-        $config = ($text | ConvertFrom-Json).mcpServers.commonscad
-        $endpoint = $config.args[2]
+    $details = $window.FindFirst($scope, $match)
+    if ($null -eq $details) { continue }
+    $value = $details.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+    if ($value.Current.Value) {
+        $config = ($value.Current.Value | ConvertFrom-Json).mcpServers.commonscad
         break
     }
 }
-$binary = Join-Path (Split-Path $application.Path) 'cadapp-mcp.exe'
+if ($null -eq $config) { throw 'No configuration displayed after Copy connection configuration' }
+$endpoint = $config.args[2]
 if ($endpoint -notmatch '^commonscad-[0-9a-f-]{36}$' -or
-        [IO.Path]::GetFullPath($config.command) -ne $binary) {
-    throw 'Unexpected installed connection configuration'
+        $config.args[0] -ne '--stdio' -or $config.args[1] -ne '--attach') {
+    throw 'Invalid attached MCP arguments'
 }
+$binary = Join-Path (Split-Path $application.Path) 'cadapp-mcp.exe'
+# The runner may use a short TEMP path while Qt returns the long path.
+# Compare file identities and always launch the known installed sibling.
+python -c "import os,sys; sys.exit(0 if os.path.samefile(sys.argv[1],sys.argv[2]) else 1)" $binary $config.command
+if ($LASTEXITCODE -ne 0) { throw 'Configuration points outside the installed bundle' }
 $start = [Diagnostics.ProcessStartInfo]::new($binary, "--stdio --attach $endpoint")
 $start.UseShellExecute = $false
 $start.RedirectStandardInput = $true
@@ -89,6 +98,10 @@ try {
         throw 'Inspection scope or active drawing mismatch'
     }
     Invoke-DrawingButton 'Stop automation'
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if ($null -eq $window.FindFirst($scope, $match)) { break }
+        Start-Sleep -Milliseconds 100
+    }
     $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"cad_query","arguments":{"doc":"d1","api":1,"query":"summary"}}}')
     if ((Read-DrawingReply 5).structuredContent.error.code -ne 'PERMISSION_DENIED') {
         throw 'Disconnected client retained access'

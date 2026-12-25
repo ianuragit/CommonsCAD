@@ -58,7 +58,7 @@ static const QMap<QString, QString> remedies = {
                       "under a new name and review changes before replacing it."},
     {"UNSUPPORTED_ENTITY", "Check the supported entity types for this operation in cad_describe."},
     {"INVALID_EXPRESSION",
-     "Use known parameters, numbers with mm, cm, m or in and dimensionless "
+     "Use lengths in mm, cm, m or in, angles in deg or rad and dimensionless "
      "factors. Add only like quantities. Only distanceX and distanceY accept signed lengths."},
     {"DEPENDENCY_CYCLE",
      "Remove the link or expression that depends on itself directly or through other members."},
@@ -448,7 +448,8 @@ static Obj buildCommands() {
           {"pixelsPerMm", Obj{{"type", "number"}, {"minimum", 1e-7}, {"maximum", 1e7}}}},
          {{"name", "Detail"}, {"center", o}, {"pixelsPerMm", 10}});
     form("parameter.define", "Named parameter",
-         "Set a scalar or length formula using identifiers, decimal literals, mm, cm, m, in, "
+         "Set a scalar, length or angle formula using identifiers, decimal literals, mm, cm, m, "
+         "in, deg, rad, "
          "parentheses and + - * /. Use an ASCII identifier of at most 32 characters.",
          {{"name", text()}, {"expression", text()}},
          {{"name", "Pitch"}, {"expression", "1 in + 4.6 mm"}});
@@ -583,7 +584,7 @@ static Obj buildCommands() {
         Obj inputs{{"entity", target}}, example{{"entity", "e1"}};
         if (hatch) {
             inputs["holes"] = arrayOf(target, 0, 64);
-            inputs["pattern"] = choice({"solid", "section"});
+            inputs["pattern"] = choice({"solid", "section", "cross", "custom"});
             example["holes"] = Arr{};
             example["pattern"] = "section";
         } else {
@@ -610,7 +611,9 @@ static Obj buildCommands() {
                        "one line, arc or open polyline and list the remaining members in boundary "
                        "in any order. Use at most 256 segments. "
                        "Interior loops must not touch. Nested islands use even-odd fill. Angles in "
-                       "radians."
+                       "radians. Cross adds a perpendicular family. Custom requires pat, up to "
+                       "eight continuous PAT rows (degrees,x,y,shift,spacing). Spacing scales the "
+                       "first family."
              : round ? "Select a circle and position its measured label."
                      : "Select a line or rectangle and position its measured label.",
              inputs, example, true);
@@ -625,6 +628,7 @@ static Obj buildCommands() {
         result[id] = rule;
         if (hatch)
             options(id, {{"boundary", arrayOf(target, 1, 255)},
+                         {"pat", message},
                          {"spacing", sizeRule},
                          {"angle", n},
                          {"origin", p}});
@@ -699,12 +703,14 @@ static Obj buildCommands() {
     }
     edit("modify.hatch", "Edit hatch",
          "Select an associative hatch. Set the solid or section pattern, world origin, angle in "
-         "radians and spacing in mm. Existing boundary links remain.",
-         {{"pattern", choice({"section", "solid"})},
+         "radians and spacing in mm. Cross adds a perpendicular family. For custom supply pat with "
+         "up to eight continuous PAT rows (degrees,x,y,shift,spacing). Existing links remain.",
+         {{"pattern", choice({"section", "solid", "cross", "custom"})},
           {"angle", n},
           {"spacing", sizeRule},
           {"origin", p}},
          {{"pattern", "section"}, {"angle", .5}, {"spacing", 4}, {"origin", o}}, "draw.hatch");
+    options("modify.hatch", {{"pat", message}});
     {
         auto rule = result["modify.hatch"].toObject(), example = rule["example"].toObject(),
              args = example["args"].toObject();
@@ -723,11 +729,12 @@ static Obj buildCommands() {
          "override, arrow and alternate inches affect display only.",
          {{"style", style}}, {{"style", Obj{{"height", 4}, {"mask", true}}}}, "draw.text");
     edit("constraint.bind", "Expression driver",
-         "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY "
+         "Bind a dimension to a length such as Pitch * 2, or a line angle within one turn to a "
+         "signed formula such as 45 deg or -0.5 rad. Only distanceX and distanceY "
          "accept signed lengths. Remove frees "
          "the driver and leaves geometry in place.",
-         {{"kind",
-           choice({"width", "height", "radius", "diameter", "length", "distanceX", "distanceY"})},
+         {{"kind", choice({"width", "height", "radius", "diameter", "length", "distanceX",
+                           "distanceY", "angle"})},
           {"expression", text()},
           {"action", choice({"set", "remove"})}},
          {{"kind", "length"}, {"expression", "2 * (1 in + 4.6 mm)"}, {"action", "set"}});
@@ -999,77 +1006,79 @@ static Obj buildTools() {
         "Inspect summary, projected entities, measurements, history or incremental changes. "
         "Topology uses explicit ids, gapMm defaults to 0.1. Use features or entity with one ID for "
         "named points. Validate reports orphans, optional topology for ids and DXF preflight for "
-        "version. Use selected on entity pages for the current desktop selection. Use receipt with "
+        "version. Use component with one ID for linked sketch rank and freedom. Use selected on "
+        "entity pages for the current desktop selection. Use receipt with "
         "previous session and requestId to confirm a commit after reconnect. Unknown does not "
         "establish rollback.",
-        object({{"api", api},
-                {"doc", text()},
-                {"query",
-                 choice({"summary",  "entities",    "measure",   "changes",       "history",
-                         "layers",   "ui_state",    "selection", "intersections", "topology",
-                         "fillets",  "constraints", "region",    "drafting",      "blocks",
-                         "fragment", "features",    "entity",    "validate",      "receipt"})},
-                {"session", text()},
-                {"requestId", text()},
-                {"baseRev", revision},
-                {"version", choice({"2000", "2013"})},
-                {"selected", type("boolean")},
-                {"since", revision},
-                {"gapMm", Obj{{"type", "number"}, {"minimum", 0}, {"maximum", 1e6}}},
-                {"layer", text()},
-                {"block", text()},
-                {"group", text()},
-                {"color", text()},
-                {"pattern", text()},
-                {"visible", type("boolean")},
-                {"window", choice({"contain", "cross"})},
-                {"radius", Obj{{"type", "number"}, {"minimum", 1e-8}, {"maximum", 1e9}}},
-                {"ids", arrayOf(text(), 1, 100)},
-                {"type", choice({"block",
-                                 "ray",
-                                 "xline",
-                                 "line",
-                                 "circle",
-                                 "rectangle",
-                                 "point",
-                                 "arc",
-                                 "polyline",
-                                 "ellipse",
-                                 "spline",
-                                 "text",
-                                 "hatch",
-                                 "dimension.horizontal",
-                                 "dimension.vertical",
-                                 "dimension.aligned",
-                                 "dimension.radius",
-                                 "dimension.diameter",
-                                 "leader",
-                                 "centerMark",
-                                 "holeCallout",
-                                 "dimension.baseline",
-                                 "dimension.continued",
-                                 "dimension.angle",
-                                 "dimension.rotated",
-                                 "dimension.ordinateX",
-                                 "dimension.ordinateY",
-                                 "dimension.angular",
-                                 "dimension.arcLength"})},
-                {"bounds", arrayOf(pointRule(), 2, 2)},
-                {"fields",
-                 arrayOf(choice({"id",       "type",        "layer",    "start",      "end",
-                                 "center",   "radius",      "bounds",   "midpoint",   "min",
-                                 "max",      "features",    "position", "sweep",      "startAngle",
-                                 "vertices", "bulges",      "controls", "attributes", "weights",
-                                 "knots",    "constraints", "degree",   "closed",     "rx",
-                                 "ry",       "angle",       "name",     "scale",      "parts",
-                                 "text",     "style",       "height",   "tips",       "symbol",
-                                 "entity",   "other",       "holes",    "boundary",   "pattern",
-                                 "origin",   "spacing",     "axis",     "vertex"}),
-                         1, 15)},
-                {"cursor", text()},
-                {"limit", Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}},
-                {"bytes", Obj{{"type", "integer"}, {"minimum", 128}, {"maximum", 8192}}}},
-               {"api", "doc", "query"}));
+        object(
+            {{"api", api},
+             {"doc", text()},
+             {"query", choice({"summary",  "entities",    "measure",   "changes",       "history",
+                               "layers",   "ui_state",    "selection", "intersections", "topology",
+                               "fillets",  "constraints", "region",    "drafting",      "blocks",
+                               "fragment", "features",    "entity",    "validate",      "receipt",
+                               "component"})},
+             {"session", text()},
+             {"requestId", text()},
+             {"baseRev", revision},
+             {"version", choice({"2000", "2013"})},
+             {"selected", type("boolean")},
+             {"since", revision},
+             {"gapMm", Obj{{"type", "number"}, {"minimum", 0}, {"maximum", 1e6}}},
+             {"layer", text()},
+             {"block", text()},
+             {"group", text()},
+             {"color", text()},
+             {"pattern", text()},
+             {"visible", type("boolean")},
+             {"window", choice({"contain", "cross"})},
+             {"radius", Obj{{"type", "number"}, {"minimum", 1e-8}, {"maximum", 1e9}}},
+             {"ids", arrayOf(text(), 1, 100)},
+             {"type", choice({"block",
+                              "ray",
+                              "xline",
+                              "line",
+                              "circle",
+                              "rectangle",
+                              "point",
+                              "arc",
+                              "polyline",
+                              "ellipse",
+                              "spline",
+                              "text",
+                              "hatch",
+                              "dimension.horizontal",
+                              "dimension.vertical",
+                              "dimension.aligned",
+                              "dimension.radius",
+                              "dimension.diameter",
+                              "leader",
+                              "centerMark",
+                              "holeCallout",
+                              "dimension.baseline",
+                              "dimension.continued",
+                              "dimension.angle",
+                              "dimension.rotated",
+                              "dimension.ordinateX",
+                              "dimension.ordinateY",
+                              "dimension.angular",
+                              "dimension.arcLength"})},
+             {"bounds", arrayOf(pointRule(), 2, 2)},
+             {"fields",
+              arrayOf(choice({"id",       "type",        "layer",    "start",      "end",
+                              "center",   "radius",      "bounds",   "midpoint",   "min",
+                              "max",      "features",    "position", "sweep",      "startAngle",
+                              "vertices", "bulges",      "controls", "attributes", "weights",
+                              "knots",    "constraints", "degree",   "closed",     "rx",
+                              "ry",       "angle",       "name",     "scale",      "parts",
+                              "text",     "style",       "height",   "tips",       "symbol",
+                              "entity",   "other",       "pat",      "holes",      "boundary",
+                              "pattern",  "origin",      "spacing",  "axis",       "vertex"}),
+                      1, 15)},
+             {"cursor", text()},
+             {"limit", Obj{{"type", "integer"}, {"minimum", 1}, {"maximum", 1000}}},
+             {"bytes", Obj{{"type", "integer"}, {"minimum", 128}, {"maximum", 8192}}}},
+            {"api", "doc", "query"}));
     return out;
 }
 Obj tools() {
@@ -1168,6 +1177,8 @@ static Obj buildResources() {
     for (auto key : all.keys())
         if (all[key].toObject().contains("form"))
             map[key] = "Tools > " + all[key].toObject()["form"].toString();
+    map["connection.configuration"] =
+        "Automation & integration > Copy connection configuration > Local MCP configuration";
     map["guide.browse"] = "Help > Local command and workflow reference";
     map["workflow.show"] = "Automation & integration > Example workflow";
     r["cadapp://ui/map"] = map;

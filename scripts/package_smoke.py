@@ -59,6 +59,7 @@ def verify(root, manifest=None):
     if os.environ.get("CAD_VERIFY_INTERCHANGE") == "1":
         run(sys.executable, "tests/protocol/client.py", binary)
         run(sys.executable, "tests/protocol/interchange.py", binary)
+        run(sys.executable, "tests/benchmarks/plots.py", binary)
 
 
 def check_accessibility(app):

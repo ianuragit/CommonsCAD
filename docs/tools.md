@@ -139,3 +139,19 @@ Ctrl+S saves to the tracked native path and checks for external changes. Save As
 A red warning marks an orphaned annotation. Inspect its entity, other, boundary or holes fields. Select the annotation and search Ctrl+K for **Repair annotation reference**. Enter the previous geometry ID and a compatible replacement. Validate and preview the change before applying. The annotation keeps its ID. When several links in one hatch need repair, group the replacements into one cad_batch so the final boundary can be checked as a whole.
 
 Use **Purge unused definitions** to review empty layers, unreferenced blocks and unused style presets. Choose a category or all, then Validate and preview. Review the names before applying. A single Undo restores the definitions. Locked and isolated layers, layer 0, layer names used in viewports and reachable nested blocks are protected. Styles are snapshots. A preset matching a current label is retained, while an overridden label may no longer match its original preset. Automation requires delete permission.
+
+## Section patterns
+
+Choose section for parallel lines or cross for perpendicular families. Choose custom to paste continuous rows in the PAT field. Each row supplies the angle in degrees, local X and Y, shift along the line and perpendicular spacing in millimetres. The shift leaves a continuous line unchanged. An optional header starts with an asterisk. Up to eight families and 1,024 characters are accepted. Dash sequences are unsupported.
+
+```text
+*Grid, Detail section
+0,0,0,0,5
+90,0,0,0,10
+```
+
+The example produces a 5 by 10 mm grid. The hatch angle rotates the grid in radians. The hatch origin translates it. Setting spacing to 2.5 scales the example to half size. Native drawings store the PAT text and recalculate the pattern on load. SVG export intersects rows with line and circular edges and alternates spans across holes and islands. It rejects excessive density above a budget of 4,096 rows divided among the families or 131,072 crossings per family. Increase the spacing and preview again. The screen and raster output cap line density at display scale.
+
+## Linked sketch inspection
+
+A line can use a formula for its angle. Set a named parameter such as Slope to `-45 deg`. Select the line and use Expression driver with kind angle and expression `Slope * 2`. A 40 mm line starting at the origin now ends at [0, -40]. Mixing lengths and angles in a sum or supplying a bare scalar as an angle fails validation. Direct numeric drivers still use radians.

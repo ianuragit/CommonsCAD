@@ -1222,16 +1222,29 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     auto badge = new QLabel;
     statusBar()->addPermanentWidget(badge);
     button("connection.start", tr("Connect external tools"), [=] { bridge->listen(); });
+    auto details = new QLineEdit;
+    details->setObjectName("connection.configuration");
+    details->setReadOnly(true);
+    details->setAccessibleName(tr("Local MCP configuration"));
+    details->setAccessibleDescription(tr("Non-secret launch settings for the active drawing. "
+                                         "Select and copy the JSON into an MCP client."));
+    details->hide();
     auto config = button("connection.copy", tr("Copy connection configuration"), [=] {
         auto path = QCoreApplication::applicationDirPath() + "/cadapp-mcp";
 #ifdef Q_OS_WIN
         path += ".exe";
 #endif
-        copy(
-            {{"mcpServers",
-              Obj{{"commonscad", Obj{{"command", path},
-                                     {"args", Arr{"--stdio", "--attach", bridge->endpoint()}}}}}}});
+        Obj client{{"command", path}, {"args", Arr{"--stdio", "--attach", bridge->endpoint()}}};
+        Obj data{{"mcpServers", Obj{{"commonscad", client}}}};
+        copy(data);
+        details->setText(QString::fromUtf8(compact(data)));
+        details->setProperty("endpoint", bridge->endpoint());
+        details->show();
+        details->setFocus();
+        details->selectAll();
     });
+    layout->addWidget(details);
+    QWidget::setTabOrder(config, details);
     auto inspect =
         button("connection.inspect", tr("Approve inspection"), [=] { bridge->approve(false); });
     auto write = button("connection.edit", tr("Approve inspection and drawing edits"),
@@ -1257,6 +1270,11 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     });
     auto stop = button("connection.stop", tr("Stop automation"), [=] { bridge->stop(); });
     bridge->status = [=](QString text) {
+        if (details->property("endpoint").toString() != bridge->endpoint() ||
+            text == tr("Disconnected")) {
+            details->clear();
+            details->hide();
+        }
         status->setText(text);
         badge->setText(text.section(" • ", 0, 1).left(48));
         stop->setEnabled(!bridge->endpoint().isEmpty() || bridge->pending() ||

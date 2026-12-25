@@ -1658,3 +1658,87 @@ TEST_CASE(
     query["session"] = uuid();
     CHECK(lookup()["status"] == "unknown");
 }
+
+TEST_CASE("angle units use an independent dimension and reject mixed or unbounded formulas") {
+    using namespace sketch;
+    Network net;
+    net.parameters["Turn"] = "360 deg";
+    Expressions values(net);
+    auto quarter = values.evaluate("Turn / 4");
+    CHECK(quarter.anglePower == 1);
+    CHECK(quarter.power == 0);
+    CHECK(std::abs(quarter.value - fullTurn / 4) < 1e-13);
+    CHECK(values.evaluate("2 rad / 1 rad").value == 2);
+    CHECK(values.evaluate("2 rad / 1 rad").anglePower == 0);
+    CHECK(values.evaluate("2 mm * 4 rad / 1 rad").value == 8);
+    for (auto expression : {"1 mm + 2 deg", "5 rad + 1", "1 deg * 2 rad", "1 mm / 2 rad",
+                            "1 rad * 1 in", "1 deg / 0 rad"})
+        CHECK_THROWS_AS(values.evaluate(expression), InvalidExpression);
+}
+TEST_CASE(
+    "independent relation ranks, zero coordinate offsets and inconsistent duplicate drivers") {
+    using namespace sketch;
+    Shape a = Line{{0, 0}, {10, 0}}, b = Line{{1, 1}, {21, 1}};
+    CHECK(follow(a, b, {1, "parallel"}, {{"horizontal", 1}}) == Status::redundant);
+    CHECK(follow(a, b, {1, "perpendicular"}, {{"horizontal", 1}}) == Status::conflict);
+    CHECK(follow(a, b, {1, "equal"}, {{"length", 10}}) == Status::conflict);
+    Shape ring = Circle{{2, 2}, 10}, other = Circle{{4, 4}, 12};
+    CHECK(follow(ring, other, {1, "equal"}, {{"radius", 10}}) == Status::conflict);
+    Shape node = Node{{1, 1}}, originNode = Node{{0, 0}};
+    CHECK(follow(node, originNode, {1, "offset", {{"distanceX", 0}, {"distanceY", 0}}}, {}) ==
+          Status::valid);
+    CHECK(std::get<Node>(node).position.norm() == 0);
+}
+
+#include "geometry/section.h"
+TEST_CASE("analytic section rows split both senses of circular bulges and nested islands") {
+    for (double sign : {1., -1.}) {
+        Polyline profile;
+        profile.closed = true;
+        // Two semicircles form a disk. Split the top at the quadrant to
+        // exercise the half-open endpoint convention with either winding.
+        double k = std::tan(fullTurn / 16);
+        profile.vertices = {{-10, 0}, {10, 0}, {0, 10}};
+        profile.bulges = {1, k, k};
+        if (sign < 0) {
+            std::reverse(profile.vertices.begin(), profile.vertices.end());
+            profile.bulges = {-k, -1, -k};
+        }
+        for (double angle : {0., fullTurn / 4, .138}) {
+            SectionRows rows({-10, -10}, {10, 10}, {0, 0}, angle, 1, 4096);
+            rows.add(profile);
+            rows.add(Circle{{0, 0}, 4});
+            rows.add(Circle{{0, 0}, 2});
+            std::vector<double> widths;
+            REQUIRE(rows.draw([&](Point a, Point b) {
+                if (std::abs(rotated(a, -angle).y) < 1e-8)
+                    widths.push_back((a - b).norm());
+                CHECK(a.norm() < 10.000001);
+                CHECK(b.norm() < 10.000001);
+            }));
+            REQUIRE(widths.size() == 3);
+            CHECK(std::abs(widths[0] - 6) < 1e-8);
+            CHECK(std::abs(widths[1] - 4) < 1e-8);
+            CHECK(std::abs(widths[2] - 6) < 1e-8);
+        }
+    }
+    SectionRows dense({0, 0}, {100, 50}, {}, 0, .001, 4096);
+    CHECK_FALSE(dense.draw([](Point, Point) {}));
+}
+TEST_CASE("custom continuous PAT is bounded, validated, transformed and serialized") {
+    Obj args{{"pattern", "custom"},   {"entity", "e1"},
+             {"holes", Arr{}},        {"spacing", 4},
+             {"angle", fullTurn / 4}, {"pat", "*Grid\n0,1,0,0,2\n90,0,0,0,6"}};
+    auto mark = std::get<Annotation>(construct("draw.hatch", args));
+    REQUIRE(mark.families.size() == 2);
+    CHECK((mark.families[0].origin - Point{0, 2}).norm() < 1e-9);
+    CHECK(mark.families[1].spacing == 12);
+    CHECK(annotationData(mark)["pat"] == args["pat"]);
+    for (QString value :
+         {"*Empty", "90,0,0,1,0", "nan,0,0,1,1", "0,0,0,0,2,1,-1", "*x\n*y\n0,0,0,0,1"}) {
+        args["pat"] = value;
+        CHECK_THROWS_AS(construct("draw.hatch", args), Failure);
+    }
+    args["pattern"] = "solid";
+    CHECK_THROWS_AS(construct("draw.hatch", args), Failure);
+}

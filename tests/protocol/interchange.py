@@ -178,3 +178,31 @@ with tempfile.TemporaryDirectory() as folder:
     assert pixels.pixel(600, 450)[:3] == (255, 255, 255)
     assert pixels.pixel(600, 250)[:3] == (0, 0, 0)
     print("Section plate orientation, lineweight, bore and non-printing layer verified")
+
+    # QSvgGenerator cannot rely on a device clip. Check the actual material
+    # segments either side of the bore, in both hatch directions.
+    hatch = plate["geometry"][2]
+    for name in ("section", "cross", "custom"):
+        hatch.update(pattern=name, angle=0, spacing=5)
+        if name == "custom":
+            hatch["pat"] = "*Grid,continuous\n0,0,0,0,5\n90,0,0,0,5"
+        drawing.write_text(json.dumps(plate), encoding="utf-8")
+        output = root / f"pattern-{name}.svg"
+        subprocess.check_output([cli, "convert", drawing, output])
+        page = xml.parse(output).getroot()
+        rect = next(r for r in page.findall(".//{*}rect") if float(r.get("width")) < 3000)
+        left, top = float(rect.get("x")), float(rect.get("y"))
+        unit = 720 / 25.4
+        horizontal, vertical = [], []
+        for polyline in page.findall(".//{*}polyline"):
+            points = [tuple(map(float, p.split(","))) for p in polyline.get("points").split()]
+            (x, y), (u, v) = [((x-left)/unit, 50-(y-top)/unit) for x, y in points]
+            for x1, y1 in ((x,y), (u,v)):
+                assert -.001 <= x1 <= 100.001 and -.001 <= y1 <= 50.001, points
+            if abs(y-15) < .001 and abs(v-15) < .001:
+                horizontal.append((round(x, 3), round(u, 3)))
+            if abs(x-50) < .001 and abs(u-50) < .001:
+                vertical.append((round(y, 3), round(v, 3)))
+        assert sorted(horizontal) == [(0, 40), (60, 100)], horizontal
+        assert sorted(vertical) == ([] if name == "section" else [(0, 5), (25, 50)]), vertical
+    print("Section, cross and continuous PAT strokes clipped at bore edges")

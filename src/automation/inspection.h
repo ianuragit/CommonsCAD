@@ -111,4 +111,57 @@ inline Obj inspectDrawing(const Document &model, const Obj &q) {
     }
     return out;
 }
+// Only committed, validated graphs are inspected. The link graph is a
+// directed forest with at most one incoming relation per entity. In source
+// order its Jacobian is block triangular. Each accepted relation constrains
+// independent target coordinates after the local driver rank checks, so its
+// target rank adds to the total. Unilateral contact limits are not equations.
+inline Obj inspectComponent(const Document &model, int seed) {
+    auto &links = model.drafting().network.links;
+    std::map<int, std::vector<int>> neighbors;
+    for (auto &[id, link] : links) {
+        neighbors[id].push_back(link.source);
+        neighbors[link.source].push_back(id);
+    }
+    std::set<int> found;
+    std::vector<int> pending{seed};
+    int variables = 0, drivers = 0, relations = 0, root = seed;
+    while (!pending.empty()) {
+        auto id = pending.back();
+        pending.pop_back();
+        if (!found.insert(id).second)
+            continue;
+        auto e = byId(model.entities(), id);
+        require(e, "ids");
+        int count = sketch::freedom(e->shape);
+        require(count >= 0, identifier(id), "UNSUPPORTED_ENTITY");
+        variables += count;
+        drivers += count - sketch::remaining(e->shape, e->drivers);
+        if (links.contains(id)) {
+            auto &link = links.at(id);
+            if (link.kind == "offset")
+                relations += int(link.dimensions.size());
+            else if (link.kind == "coincident" || link.kind == "midpoint" ||
+                     link.kind == "concentric")
+                relations += 2;
+            else
+                relations += 1;
+        } else
+            root = id;
+        auto &next = neighbors[id];
+        pending.insert(pending.end(), next.begin(), next.end());
+    }
+    int remaining = variables - drivers - relations;
+    require(remaining >= 0, "component", "CONSTRAINT_CONFLICT");
+    Arr members;
+    for (int id : found)
+        members.append(identifier(id));
+    return {{"root", identifier(root)},
+            {"ids", members},
+            {"variables", variables},
+            {"driverRank", drivers},
+            {"relationRank", relations},
+            {"degreesOfFreedom", remaining},
+            {"status", remaining ? "under" : "fully"}};
+}
 } // namespace cad

@@ -386,6 +386,11 @@ inline void translate(Spline &s, Point delta) {
     for (auto &p : s.controls)
         p = p + delta;
 }
+struct HatchFamily {
+    double angle;
+    Point origin;
+    double spacing;
+};
 struct Annotation {
     std::string type, text;
     std::string family, align = "left", symbol = "none", prefix, suffix, overrideText;
@@ -394,6 +399,8 @@ struct Annotation {
     bool alternate = false, mask = false;
     double rotation = 0, axis = 0, plus = 0, minus = 0, arrow = 2.5;
     double spacing = 3, angle = fullTurn / 8;
+    std::string pat;
+    std::vector<HatchFamily> families;
     Point origin{};
     bool literal() const { return type == "text" || type == "leader"; }
     bool dimension() const {

@@ -31,6 +31,54 @@ inline void applyStyle(Annotation &a, const Obj &s) {
     if (a.angular())
         require(!a.alternate, "alternate");
 }
+inline void setHatchPattern(Annotation &mark, const Obj &args) {
+    mark.text = args["pattern"].toString().toStdString();
+    mark.origin = point(args.value("origin"));
+    mark.pat.clear();
+    mark.families.clear();
+    const bool custom = mark.text == "custom";
+    require(args.contains("pat") == custom, "pat");
+    mark.angle = args.value("angle").toDouble(custom ? 0 : fullTurn / 8);
+    mark.spacing = args.value("spacing").toDouble(3);
+    if (!custom)
+        return;
+    auto source = args["pat"].toString();
+    bool header = false;
+    for (auto raw : source.split('\n')) {
+        auto row = raw.section(';', 0, 0).trimmed();
+        if (row.isEmpty())
+            continue;
+        if (row.startsWith('*')) {
+            require(!header && mark.families.empty() && row.size() > 1, "pat");
+            header = true;
+            continue;
+        }
+        auto fields = row.split(',');
+        require(fields.size() == 5, "pat");
+        require(mark.families.size() < 8, "pat", "RESOURCE_LIMIT");
+        double v[5];
+        for (int i = 0; i < 5; ++i) {
+            bool ok;
+            v[i] = fields.at(i).trimmed().toDouble(&ok);
+            require(ok && std::isfinite(v[i]) && std::abs(v[i]) <= 1e6, "pat");
+        }
+        // Delta X shifts a continuous infinite line along itself.
+        require(std::abs(v[4]) >= .0001, "pat");
+        mark.families.push_back(
+            {std::remainder(v[0], 360.) * fullTurn / 360, {v[1], v[2]}, std::abs(v[4])});
+    }
+    require(!mark.families.empty(), "pat");
+    mark.pat = source.toStdString();
+    mark.spacing = args.value("spacing").toDouble(mark.families.front().spacing);
+    require(mark.spacing >= .001 && mark.spacing <= 10000, "spacing");
+    auto factor = mark.spacing / mark.families.front().spacing;
+    for (auto &f : mark.families) {
+        f.origin = rotated(f.origin * factor, mark.angle);
+        f.angle += mark.angle;
+        f.spacing *= factor;
+        require((mark.origin + f.origin).valid() && f.spacing > 1e-8 && f.spacing <= 1e6, "pat");
+    }
+}
 inline Obj annotationData(const Annotation &a) {
     if (a.type == "centerMark")
         return {{"entity", identifier(a.source)}};
@@ -44,6 +92,8 @@ inline Obj annotationData(const Annotation &a) {
                 {"origin", xy(a.origin)},
                 {"angle", a.angle},
                 {"spacing", a.spacing}};
+        if (!a.pat.empty())
+            row["pat"] = QString::fromStdString(a.pat);
         Arr boundary;
         for (auto id : a.boundary)
             boundary.append(identifier(id));
@@ -256,10 +306,7 @@ inline Shape construct(QString command, Obj args) {
         } else {
             mark.source = entityNumber(args["entity"]);
             if (mark.type == "hatch") {
-                mark.angle = args.value("angle").toDouble(fullTurn / 8);
-                mark.spacing = args.value("spacing").toDouble(3);
-                mark.origin = point(args.value("origin"));
-                mark.text = args["pattern"].toString().toStdString();
+                setHatchPattern(mark, args);
                 for (auto v : args["boundary"].toArray())
                     mark.boundary.push_back(entityNumber(v));
                 for (auto hole : args["holes"].toArray())

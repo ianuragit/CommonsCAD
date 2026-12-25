@@ -1,6 +1,9 @@
 #include "paint.h"
+#include "commands/registry.h"
 #include "document/association.h"
+#include "geometry/section.h"
 #include <QLocale>
+#include <QPaintEngine>
 #include <QPainterPath>
 namespace cad {
 QPen layerPen(const Layer &layer, double paperScale, bool mono) {
@@ -93,23 +96,61 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
             if (mark->text == "solid")
                 p.fillPath(path, p.pen().color());
             else {
-                p.save();
-                p.setClipPath(path, Qt::IntersectClip);
-                auto bounds = path.boundingRect();
-                auto center = bounds.center();
-                auto radius = std::hypot(bounds.width(), bounds.height()) * .5;
-                p.translate(center);
-                p.rotate(-mark->angle * 360 / fullTurn);
-                auto offset = screen(mark->origin) - center;
-                auto phase =
-                    offset.x() * std::sin(mark->angle) + offset.y() * std::cos(mark->angle);
-                auto step = std::max(scale * mark->spacing, 2 * radius / 4095);
-                auto first = std::remainder(phase + radius, step) - radius;
-                for (int i = 0; i <= 4096 && first + i * step <= radius; i++) {
-                    auto y = first + i * step;
-                    p.drawLine(QPointF(-radius, y), QPointF(radius, y));
+                auto families = mark->families;
+                if (families.empty())
+                    families.push_back({mark->angle, {}, mark->spacing});
+                if (mark->text == "cross")
+                    families.push_back({mark->angle + fullTurn / 4, {}, mark->spacing});
+                auto limit = 4096 / families.size();
+                for (auto &f : families) {
+                    auto anchor = mark->origin + f.origin;
+                    // Qt's SVG generator drops painter clip paths. Emit only
+                    // the material spans, with exact line and circular cuts.
+                    if (p.paintEngine()->type() == QPaintEngine::SVG) {
+                        auto stroke = p.pen();
+                        stroke.setCapStyle(Qt::FlatCap);
+                        p.setPen(stroke);
+                        SectionRows rows(mark->a, mark->b, anchor, f.angle, f.spacing, limit);
+                        auto add = [&](int id) {
+                            auto entity = byId(model.entities(), id);
+                            require(entity, "hatch", "INVALID_REGION");
+                            if (auto r = std::get_if<Rectangle>(&entity->shape))
+                                rows.add(*r);
+                            else if (auto c = std::get_if<Circle>(&entity->shape))
+                                rows.add(*c);
+                            else if (auto poly = std::get_if<Polyline>(&entity->shape))
+                                rows.add(*poly);
+                            else
+                                throw Failure{"INVALID_REGION", "hatch"};
+                        };
+                        if (mark->outline)
+                            rows.add(*mark->outline);
+                        else
+                            add(mark->source);
+                        for (auto hole : mark->holes)
+                            add(hole);
+                        require(
+                            rows.draw([&](Point a, Point b) { p.drawLine(screen(a), screen(b)); }),
+                            "spacing", "RESOURCE_LIMIT");
+                        continue;
+                    }
+                    p.save();
+                    p.setClipPath(path, Qt::IntersectClip);
+                    auto bounds = path.boundingRect();
+                    auto center = bounds.center();
+                    auto radius = std::hypot(bounds.width(), bounds.height()) * .5;
+                    p.translate(center);
+                    p.rotate(-f.angle * 360 / fullTurn);
+                    auto offset = screen(anchor) - center;
+                    auto phase = offset.x() * std::sin(f.angle) + offset.y() * std::cos(f.angle);
+                    auto step = std::max(scale * f.spacing, 2 * radius / (limit - 1));
+                    auto first = std::remainder(phase + radius, step) - radius;
+                    for (size_t i = 0; i <= limit && first + i * step <= radius; ++i) {
+                        auto y = first + i * step;
+                        p.drawLine(QPointF(-radius, y), QPointF(radius, y));
+                    }
+                    p.restore();
                 }
-                p.restore();
             }
             return;
         } else if (mark->type == "centerMark") {

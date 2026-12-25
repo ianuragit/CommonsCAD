@@ -679,3 +679,78 @@ with tempfile.TemporaryDirectory() as folder:
         assert inspect_drawing("validate")["orphaned"] == 1
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
+
+# One driven line, a midpoint and a branch with independent signed coordinates.
+from acceptance import step
+with subprocess.Popen([mcp, "--stdio", "--headless", *grant],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                           clientInfo=dict(name="sketch", version="1")))
+    rpc("notifications/initialized", notify=True)
+    target = dict(api=1, doc="d1")
+    steps = [step("draw.line", start=[0, 0], end=[10, 0]),
+             step("draw.point", position=[2, 0]), step("draw.point", position=[6, 4]),
+             step("draw.point", position=[7, 7])]
+    assert tool("cad_batch", **target, baseRev=0, mode="commit", requestId="geometry",
+                commands=steps)["ok"]
+    relations = [step("constraint.link", entity="e2", other="e1", kind="midpoint", action="set"),
+                 step("constraint.link", entity="e3", other="e2", kind="offset", action="set",
+                      dimensions=dict(distanceX=0, distanceY=0)),
+                 step("constraint.set", entity="e1", kind="length", value=10, action="set"),
+                 step("constraint.set", entity="e1", kind="anchor", value=1, action="set")]
+    assert tool("cad_batch", **target, baseRev=1, mode="commit", requestId="links",
+                commands=relations)["ok"]
+
+    def component(entity):
+        return tool("cad_query", **target, query="component", ids=[entity])["data"]
+
+    assert component("e3") == dict(root="e1", ids=["e1", "e2", "e3"], variables=8, driverRank=3,
+                                    relationRank=4, degreesOfFreedom=1, status="under")
+    assert component("e4")["degreesOfFreedom"] == 2
+    params = [step("parameter.define", name="Slope", expression="-45 deg"),
+              step("constraint.bind", entity="e1", action="set", kind="angle", expression="Slope * 2")]
+    result = tool("cad_batch", **target, baseRev=2, mode="commit", requestId="drive", commands=params)
+    assert result["ok"], result
+    assert component("e1") == component("e3")
+    assert component("e2")["degreesOfFreedom"] == 0 and component("e1")["status"] == "fully"
+    for expression in ("2 mm", "45", "360 deg + 1 rad"):
+        bad = tool("cad_execute", **target, mode="commit", baseRev=3, requestId="bad",
+                   **step("parameter.define", name="Slope", expression=expression))
+        assert bad["error"]["code"] == "INVALID_EXPRESSION" and bad["rev"] == 3
+    for item in tool("cad_query", **target, query="entities", ids=["e2","e3"])["data"]["items"]:
+        assert math.dist(item["position"], [0, -5]) < 1e-10
+    assert tool("cad_history", **target, mode="commit", baseRev=3, action="undo", requestId="undo",
+                undoId=result["data"]["undoId"])["ok"]
+    assert component("e3")["degreesOfFreedom"] == 1
+    proc.stdin.close()
+    assert proc.wait(timeout=5) == 0
+
+# Reopen a rotated grid together with a signed angular expression.
+with tempfile.TemporaryDirectory() as folder:
+    path = Path(folder) / "grid.cad2d"
+    with subprocess.Popen([cli, "serve", "--stdio", "--save-new", path, *grant],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+        session = rpc("cad_session")["result"]
+        target = dict(doc=session["doc"], api=1)
+        rev = session["rev"]
+        commit("draw.line", start=[0, 0], end=[40, 0])
+        commit("constraint.bind", entity="e1", action="set", kind="angle", expression="-90 deg")
+        outline = commit("draw.rectangle", min=[0, 0], max=[100, 50])
+        section = commit("draw.hatch", entity=outline, pattern="section", holes=[])
+        pattern = "*Grid\n0,0,0,0,5\n90,0,0,0,10"
+        commit("modify.hatch", entity=section, pattern="custom", pat=pattern,
+               angle=math.pi/6, spacing=2, origin=[4, 6])
+        assert inspect_drawing("entities", ids=[section], fields=["pat"])["items"][0]["pat"] == pattern
+        save = dict(**target, action="save", mode="commit", baseRev=rev, requestId="save")
+        assert rpc("cad_files", save)["result"]["ok"]
+        proc.stdin.close()
+        assert proc.wait(timeout=5) == 0
+    before = json.loads(path.read_bytes())
+    assert math.dist(before["geometry"][0]["end"], [0, -40]) < 1e-10
+    assert before["geometry"][2]["pat"] == pattern
+    duplicate = path.with_name("copy.cad2d")
+    subprocess.check_output([cli, "convert", path, duplicate])
+    assert json.loads(duplicate.read_bytes()) == before
+    before["geometry"][2]["pat"] = "0,0,0,0,0"
+    path.write_text(json.dumps(before), encoding="utf-8")
+    assert subprocess.run([cli, "validate", path], capture_output=True).returncode != 0

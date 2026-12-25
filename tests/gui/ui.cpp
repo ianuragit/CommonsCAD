@@ -928,6 +928,11 @@ class Ui : public QObject {
                  qPrintable(w.findChild<QLabel *>("connection.status")->text()));
         button("copy")->click();
         auto config = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
+        auto details = w.findChild<QLineEdit *>("connection.configuration");
+        QVERIFY(details && details->isReadOnly() && details->isVisible());
+        QCOMPARE(QJsonDocument::fromJson(details->text().toUtf8()).object(), config);
+        QCOMPARE(QAccessible::queryAccessibleInterface(details)->text(QAccessible::Value),
+                 details->text());
         auto client = config["mcpServers"].toObject()["commonscad"].toObject();
         QProcess mcp;
         QStringList arguments;
@@ -993,6 +998,7 @@ class Ui : public QObject {
         button("clear")->click();
         QVERIFY(!instructions->toPlainText().contains("cad_execute"));
         button("stop")->click();
+        QVERIFY(!details->isVisible() && details->text().isEmpty());
         QVERIFY(!button("export")->isEnabled());
         mcp.write(
             R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cad_query","arguments":{"api":1,"doc":"d1","query":"summary"}}})"

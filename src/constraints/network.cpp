@@ -47,14 +47,20 @@ struct Parser {
                 throw InvalidExpression{};
             rest.remove_prefix(number.eof() ? rest.size() : size_t(number.tellg()));
             skip();
-            for (auto [unit, factor] : {std::pair{"mm", 1.}, std::pair{"cm", 10.},
-                                        std::pair{"in", 25.4}, std::pair{"m", 1000.}})
-                if (rest.starts_with(unit)) {
-                    rest.remove_prefix(std::string_view(unit).size());
-                    result.power = 1;
-                    result.value *= factor;
-                    break;
-                }
+            if (rest.starts_with("deg") || rest.starts_with("rad")) {
+                result.anglePower = 1;
+                if (rest.starts_with("deg"))
+                    result.value *= fullTurn / 360;
+                rest.remove_prefix(3);
+            } else
+                for (auto [unit, factor] : {std::pair{"mm", 1.}, std::pair{"cm", 10.},
+                                            std::pair{"in", 25.4}, std::pair{"m", 1000.}})
+                    if (rest.starts_with(unit)) {
+                        rest.remove_prefix(std::string_view(unit).size());
+                        result.power = 1;
+                        result.value *= factor;
+                        break;
+                    }
         }
         if (negative)
             result.value = -result.value;
@@ -67,15 +73,17 @@ struct Parser {
                 auto y = atom();
                 x.value *= y.value;
                 x.power += y.power;
+                x.anglePower += y.anglePower;
             } else if (take('/')) {
                 auto y = atom();
                 if (y.value == 0)
                     throw InvalidExpression{};
                 x.value /= y.value;
                 x.power -= y.power;
+                x.anglePower -= y.anglePower;
             } else
                 return x;
-            if (std::abs(x.power) > 8 || !std::isfinite(x.value))
+            if (std::abs(x.power) > 8 || std::abs(x.anglePower) > 8 || !std::isfinite(x.value))
                 throw InvalidExpression{};
         }
     }
@@ -86,7 +94,7 @@ struct Parser {
             if (!sub && !take('+'))
                 return x;
             auto y = product();
-            if (x.power != y.power)
+            if (x.power != y.power || x.anglePower != y.anglePower)
                 throw InvalidExpression{};
             x.value += sub ? -y.value : y.value;
         }
@@ -117,7 +125,7 @@ Quantity Expressions::evaluate(const std::string &input) {
     auto q = parser.sum();
     parser.skip();
     if (!parser.rest.empty() || !std::isfinite(q.value) || std::abs(q.value) > 1e9 || q.power < 0 ||
-        q.power > 1)
+        q.anglePower < 0 || q.power + q.anglePower > 1)
         throw InvalidExpression{};
     return q;
 }
@@ -168,6 +176,23 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
             return Status::unsupported;
         if (drivers.contains("anchor"))
             return Status::conflict;
+        // Coordinate equations alone may coincide. Only a length or direction
+        // needs a non-degenerate displacement.
+        if (!link.dimensions.contains("angle") && !link.dimensions.contains("length")) {
+            auto dest = to->position;
+            for (auto &[key, value] : link.dimensions) {
+                if (key == "distanceX")
+                    dest.x = from->position.x + value;
+                else if (key == "distanceY")
+                    dest.y = from->position.y + value;
+                else
+                    return Status::unsupported;
+            }
+            if (!dest.valid())
+                return Status::conflict;
+            to->position = dest;
+            return Status::valid;
+        }
         Line delta{from->position, to->position};
         if (!delta.valid() && !link.dimensions.contains("angle") &&
             !link.dimensions.contains("distanceX") && !link.dimensions.contains("distanceY"))
@@ -184,17 +209,23 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
         auto combined = drivers;
         if (kind == "equal") {
             if (drivers.contains("length"))
-                return Status::redundant;
+                return std::abs(drivers.at("length") - b->length()) <= tolerance(a->start)
+                           ? Status::redundant
+                           : Status::conflict;
             combined["length"] = b->length();
         } else {
-            if (drivers.contains("horizontal") || drivers.contains("vertical") ||
-                drivers.contains("angle"))
-                return Status::conflict;
             auto v = b->end - b->start;
             if (kind == "perpendicular")
                 v = {-v.y, v.x};
             if (v.dot(a->end - a->start) < 0)
                 v = v * (-1);
+            if (drivers.contains("horizontal") || drivers.contains("vertical") ||
+                drivers.contains("angle")) {
+                auto u = a->end - a->start;
+                return std::abs(u.x * v.y - u.y * v.x) / v.norm() <= tolerance(a->start)
+                           ? Status::redundant
+                           : Status::conflict;
+            }
             combined["angle"] = std::atan2(v.y, v.x);
         }
         if (solveLine(*a, combined, false) == Status::valid)
@@ -202,7 +233,8 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
         return solveLine(*a, combined, true);
     } else if (c && d && kind == "equal") {
         if (drivers.contains("radius") || drivers.contains("diameter"))
-            return Status::redundant;
+            return std::abs(c->radius - d->radius) <= tolerance(c->center) ? Status::redundant
+                                                                           : Status::conflict;
         if (auto circle = std::get_if<Circle>(&target))
             circle->radius = d->radius;
         else
