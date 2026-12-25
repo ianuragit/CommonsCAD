@@ -389,8 +389,22 @@ with tempfile.TemporaryDirectory() as folder:
     assert geometry[1]["center"] == [10,30] and geometry[1]["radius"] == 5
     assert geometry[7]["controls"] == [[10,35],[9,33],[10,32]]
     assert page["layers"][geometry[1]["layer"]]["lineweight"] == .5
+    # Endpoint arcs under reflection, rotation and radius correction.
+    svg.write_text(source.replace('</g>', '<path d="M0 0 a 2 2 0 0 1 10 0 A 7 4 30 1 0 15 5 a 0 1 0 0 0 3 0"/></g>'), encoding='utf8')
+    arcs = root / "arcs.cad2d"
+    subprocess.check_output([cli, "convert", svg, arcs])
+    arc, ellipse, straight = json.loads(arcs.read_bytes())["geometry"][-3:]
+    assert arc["type"] == "arc" and arc["radius"] == 5 and math.isclose(arc["sweep"],math.pi)
+    assert arc["center"] == [10,35] and math.isclose(arc["startAngle"],1.5*math.pi)
+    assert ellipse["type"] == "ellipse" and ellipse["sweep"] > math.pi
+    for t, expected in [(ellipse["startAngle"],(10,30)), (ellipse["startAngle"]+ellipse["sweep"],(5,25))]:
+        axis = ellipse["angle"]
+        x, y = ellipse["rx"]*math.cos(t), ellipse["ry"]*math.sin(t)
+        assert math.isclose(expected[0],ellipse["center"][0]+x*math.cos(axis)-y*math.sin(axis))
+        assert math.isclose(expected[1],ellipse["center"][1]+x*math.sin(axis)+y*math.cos(axis))
+    assert straight["type"] == "line" and straight["end"] == [5,22]
     for invalid in ('<script>1</script>', '<image href="file:///missing"/>',
-                    '<use href="#a"/>', '<path d="M0 0 A 1 2 3 0 0 4 2"/>',
+                    '<use href="#a"/>', '<path d="M0 0 A 1 2 3 2 0 4 2"/>',
                     '<rect transform="scale(2,3)" width="10" height="20"/>'):
         svg.write_text(source.replace('</svg>', invalid+'</svg>'), encoding='utf8')
         assert subprocess.run([cli, "validate",svg],capture_output=True).returncode == 1

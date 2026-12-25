@@ -43,6 +43,12 @@ with tempfile.TemporaryDirectory() as folder:
         assembly = doc.blocks.new("Assembly")
         assembly.add_blockref("Pin", (4, 5))
         model.add_blockref("Assembly", (41, 9), dxfattribs={"rotation": 25, "xscale": 2, "yscale": 2})
+        layer = doc.layers.add("Notes", color=1, linetype="DASHED", lineweight=35, plot=False)
+        layer.lock()
+        if version == "2013":
+            layer.rgb = (50, 102, 170)
+        label = "WELD " + ("A" * 246) + "\\PTEST B"
+        model.add_mtext(label, dxfattribs={"layer":"Notes", "char_height":3.5}).set_location((8, 9), rotation=30)
         doc.saveas(source)
         target = root / f"output-{version}.dxf"
         subprocess.check_output([cli, "convert", source, target, "--version", version])
@@ -71,7 +77,21 @@ with tempfile.TemporaryDirectory() as folder:
         rad = math.radians(25)
         assert hole.dxf.center.isclose((41+8*math.cos(rad)-10*math.sin(rad),
                                         9+8*math.sin(rad)+10*math.cos(rad)))
-        print(version, "nine model entities,", len(audit.fixes), "audit fixes")
+        notes = result.layers.get("Notes")
+        assert notes.is_locked() and not notes.dxf.plot and notes.dxf.lineweight == 35
+        assert notes.dxf.linetype.upper() == "DASHED"
+        assert notes.rgb == (50, 102, 170) if version == "2013" else notes.color == 1
+        assert items[9].dxf.layer == "Notes" and items[9].text == label
+        assert items[9].dxf.insert.isclose((8, 9)) and math.isclose(items[9].get_rotation(), 30)
+        assert items[9].dxf.char_height == 3.5
+        native_result = root / f"roundtrip-{version}.cad2d"
+        subprocess.check_output([cli, "convert", target, native_result])
+        import json
+        reloaded = json.loads(native_result.read_bytes())
+        assert reloaded["geometry"][-1]["text"] == label.replace("\\P", "\n")
+        assert reloaded["layers"]["Notes"]["pattern"] == "dashed"
+        assert reloaded["layers"]["Notes"]["locked"] and not reloaded["layers"]["Notes"]["printable"]
+        print(version, "ten model entities,", len(audit.fixes), "audit fixes")
 
     source = root / "legacy.dxf"
     legacy = ezdxf.new("R12")

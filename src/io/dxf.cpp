@@ -1,17 +1,30 @@
 #include "dxf.h"
 #include <QMap>
+#include <QSet>
 namespace cad {
 namespace {
+const QStringList palette{"",        "#ff0000", "#ffff00", "#00ff00", "#00ffff",
+                          "#0000ff", "#ff00ff", "#e6f3ff", "#808080", "#c0c0c0"};
+const QMap<QByteArray, QList<double>> patterns{{"continuous", {}},
+                                               {"dashed", {12, -6}},
+                                               {"hidden", {6, -3}},
+                                               {"center", {30, -5, 5, -5}},
+                                               {"phantom", {30, -5, 5, -5, 5, -5}},
+                                               {"dotted", {0, -3}}};
 struct Reader {
     QByteArrayView input;
     int code = -1;
     QByteArrayView value;
-    QByteArrayView line() {
+    QByteArrayView line(bool literal = false) {
         auto i = input.indexOf('\n');
         if (i == -1)
             i = input.size();
         require(i <= 4096, "DXF line", "RESOURCE_LIMIT");
-        auto s = input.first(i).trimmed();
+        auto s = input.first(i);
+        if (s.endsWith(char(13)))
+            s = s.first(s.size() - 1);
+        if (!literal)
+            s = s.trimmed();
         input = input.sliced(std::min(input.size(), i + 1));
         return s;
     }
@@ -19,7 +32,7 @@ struct Reader {
         bool ok = false;
         code = line().toInt(&ok);
         require(ok && code >= 0 && code <= 1071 && !input.empty(), "DXF group");
-        value = line();
+        value = line(code == 1 || code == 3);
     }
     void expect(int tag, QByteArrayView text) {
         require(code == tag && value == text, "DXF structure");
@@ -31,11 +44,69 @@ struct Reader {
         require(ok && std::isfinite(n), "DXF number");
         return n;
     }
+    void layerTable(Obj &layers) {
+        QSet<QString> seen;
+        while (code != 0 || value != "ENDSEC") {
+            if (code != 0 || value != "LAYER") {
+                next();
+                continue;
+            }
+            next();
+            QMap<int, QByteArray> tags;
+            while (code) {
+                if (code == 2 || code == 6 || code == 62 || code == 70 || code == 290 ||
+                    code == 370 || code == 420) {
+                    require(!tags.contains(code), "DXF layer property");
+                    tags.insert(code, value.toByteArray());
+                }
+                next();
+            }
+            auto name = QString::fromLatin1(tags.value(2));
+            checkLayer(name);
+            require(!seen.contains(name.toUpper()) && seen.size() < 128, "DXF layer");
+            seen.insert(name.toUpper());
+            auto integer = [&](int key, int fallback) {
+                if (!tags.contains(key))
+                    return fallback;
+                bool ok = false;
+                int n = tags.value(key).toInt(&ok);
+                require(ok, "DXF layer number");
+                return n;
+            };
+            Layer state;
+            auto flags = integer(70, 0), color = integer(62, 7), plot = integer(290, 1);
+            require(flags >= 0 && !(flags & ~71) && color && color >= -255 && color <= 255 &&
+                        (plot == 0 || plot == 1),
+                    "DXF layer flags", "UNSUPPORTED_ENTITY");
+            state.visible = color > 0;
+            state.frozen = flags & 1;
+            state.locked = flags & 4;
+            state.printable = plot;
+            int weight = integer(370, -3);
+            require(weight == -3 || (weight > 0 && weight <= 211), "DXF layer weight",
+                    "UNSUPPORTED_ENTITY");
+            if (weight > 0)
+                state.lineweight = weight / 100.;
+            auto pattern = tags.value(6, "continuous").toLower();
+            require(patterns.contains(pattern), "DXF linetype", "UNSUPPORTED_ENTITY");
+            state.pattern = pattern.toStdString();
+            if (tags.contains(420)) {
+                auto rgb = integer(420, 0);
+                require(rgb >= 0 && rgb <= 0xffffff, "DXF RGB");
+                state.color = QString("#%1").arg(rgb, 6, 16, QChar('0')).toStdString();
+            } else {
+                require(std::abs(color) < palette.size(), "DXF indexed color",
+                        "UNSUPPORTED_ENTITY");
+                state.color = palette.at(std::abs(color)).toStdString();
+            }
+            layers[name] = layerData({{name.toStdString(), state}}).value(name);
+        }
+    }
     Obj entity(double factor, Obj &layers) {
         auto type = value;
         require(type == "LINE" || type == "POINT" || type == "CIRCLE" || type == "ARC" ||
                     type == "LWPOLYLINE" || type == "ELLIPSE" || type == "POLYLINE" ||
-                    type == "SPLINE" || type == "TEXT" || type == "INSERT",
+                    type == "SPLINE" || type == "TEXT" || type == "MTEXT" || type == "INSERT",
                 QString::fromLatin1(type.first(std::min<qsizetype>(type.size(), 32))),
                 "UNSUPPORTED_ENTITY");
         next();
@@ -44,8 +115,20 @@ struct Reader {
         Arr vertices, bulges, weights, knots;
         QString label;
         auto spline = type == "SPLINE";
+        const bool multi = type == "MTEXT";
+        bool finalText = false;
         while (code != 0) {
-            if ((type == "TEXT" && code == 1) || (type == "INSERT" && code == 2)) {
+            if (multi && (code == 1 || code == 3)) {
+                require(!finalText && value.isValidUtf8() && label.size() + value.size() <= 4096,
+                        "DXF MTEXT");
+                label += QString::fromUtf8(value);
+                finalText = code == 1;
+            } else if (multi && (code == 43 || code == 42)) {
+                require(number(value) >= 0, "DXF MTEXT extent");
+            } else if (multi && (code == 44 || code == 75 || code == 90)) {
+                require(number(value) == (code == 44 ? 1 : 0), "DXF MTEXT columns, spacing or mask",
+                        "UNSUPPORTED_ENTITY");
+            } else if ((type == "TEXT" && code == 1) || (type == "INSERT" && code == 2)) {
                 require(label.isEmpty() && value.isValidUtf8(), "DXF text");
                 label = QString::fromUtf8(value);
                 require(!label.contains("%%") && !label.contains(QChar(92)), "DXF escapes",
@@ -135,6 +218,25 @@ struct Reader {
             item["position"] = xy(xyAt(10));
             item["angle"] = tags.value(50) * fullTurn / 360;
             item["scale"] = scale;
+        } else if (multi) {
+            label.replace("\\P", "\n");
+            require(finalText && !label.contains("%%") && !label.contains("\\") &&
+                        !label.contains('{') && !label.contains('}') && !label.contains("%<") &&
+                        tags.value(41) == 0 && tags.value(71, 1) == 1 && tags.value(72, 1) == 1 &&
+                        tags.value(73, 1) == 1,
+                    "plain top-left MTEXT without wrapping", "UNSUPPORTED_ENTITY");
+            double angle = tags.value(50) * fullTurn / 360;
+            if (tags.contains(11) || tags.contains(21)) {
+                Point v{get(11), get(21)};
+                require(v.norm() > 1e-12 && !tags.contains(50), "DXF MTEXT direction");
+                angle = std::atan2(v.y, v.x);
+            }
+            double h = get(40) * factor;
+            item["type"] = "text";
+            item["text"] = label;
+            item["height"] = h;
+            item["position"] = xy(xyAt(10) + rotated({0, -h}, angle));
+            item["style"] = Obj{{"rotation", angle}};
         } else if (type == "TEXT") {
             require(tags.value(41, 1) == 1 && tags.value(51) == 0 && tags.value(71) == 0 &&
                         tags.value(72) == 0 && tags.value(73) == 0,
@@ -226,7 +328,10 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
         require(r.code == 2, "DXF section");
         auto section = r.value;
         r.next();
-        if (section == "BLOCKS") {
+        if (section == "TABLES") {
+            require(!found, "DXF table order");
+            r.layerTable(layers);
+        } else if (section == "BLOCKS") {
             require(!found && blocks.empty(), "DXF BLOCKS");
             require(factor > 0, "$INSUNITS", "DXF_UNITS");
             while (r.code == 0 && r.value == "BLOCK") {
@@ -338,7 +443,7 @@ QByteArray writeDxf(const Document &document, int version) {
 
     require(!document.entities().empty(), "geometry");
     for (auto &[name, layer] : document.layers()) {
-        require(layer == Layer{} &&
+        require(layer.opacity == 1 && patterns.contains(QByteArray::fromStdString(layer.pattern)) &&
                     std::all_of(name.begin(), name.end(),
                                 [](unsigned char c) {
                                     return c >= 32 && c < 127 &&
@@ -347,6 +452,68 @@ QByteArray writeDxf(const Document &document, int version) {
                 QString::fromStdString(name), "LOSSY_EXPORT");
     }
     int handle = 256;
+    auto record = [&](QByteArray type, QByteArray subclass, int owner) {
+        put(0, type);
+        put(5, QByteArray::number(handle++, 16).toUpper());
+        if (owner)
+            put(330, QByteArray::number(owner, 16).toUpper());
+        put(100, "AcDbSymbolTableRecord");
+        put(100, subclass);
+    };
+    auto table = [&](QByteArray type, int count) {
+        put(0, "TABLE");
+        put(2, type);
+        put(5, QByteArray::number(handle, 16).toUpper());
+        put(100, "AcDbSymbolTable");
+        number(70, count);
+        return handle++;
+    };
+    put(0, "SECTION");
+    put(2, "TABLES");
+    int lineTable = table("LTYPE", int(patterns.size()));
+    for (auto it = patterns.begin(); it != patterns.end(); ++it) {
+        record("LTYPE", "AcDbLinetypeTableRecord", lineTable);
+        put(2, it.key().toUpper());
+        number(70, 0);
+        put(3, it.key());
+        number(72, 65);
+        number(73, it.value().size());
+        double period = 0;
+        for (double d : it.value())
+            period += std::abs(d);
+        number(40, period);
+        for (double d : it.value()) {
+            number(49, d);
+            number(74, 0);
+        }
+    }
+    put(0, "ENDTAB");
+    int layerTable = table("LAYER", int(document.layers().size()));
+    QSet<QString> seen;
+    for (auto &[name, l] : document.layers()) {
+        auto key = QString::fromStdString(name).toUpper();
+        require(!seen.contains(key), "case-insensitive layer names", "LOSSY_EXPORT");
+        seen.insert(key);
+        auto color = QString::fromStdString(l.color).toLower();
+        auto aci = palette.indexOf(color);
+        require(aci > 0 || version == 2013, "true color requires R2013", "LOSSY_EXPORT");
+        auto weight = qRound(l.lineweight * 100);
+        static const QList<int> weights{5,  9,  13, 15, 18,  20,  25,  30,  35,  40,  50, 53,
+                                        60, 70, 80, 90, 100, 106, 120, 140, 158, 200, 211};
+        require(weights.contains(weight) && std::abs(l.lineweight * 100 - weight) < 1e-9,
+                "lineweight", "LOSSY_EXPORT");
+        record("LAYER", "AcDbLayerTableRecord", layerTable);
+        put(2, QByteArray::fromStdString(name));
+        number(70, (l.frozen ? 1 : 0) | (l.locked ? 4 : 0));
+        number(62, (l.visible ? 1 : -1) * (aci > 0 ? aci : 7));
+        if (aci < 0)
+            number(420, color.mid(1).toInt(nullptr, 16));
+        put(6, QByteArray::fromStdString(l.pattern).toUpper());
+        number(290, l.printable ? 1 : 0);
+        number(370, weight);
+    }
+    put(0, "ENDTAB");
+    put(0, "ENDSEC");
     auto writeEntity = [&](const Entity &e) {
         require(e.drivers.empty(), identifier(e.id), "LOSSY_EXPORT");
         auto begin = [&](QByteArray name, QByteArray subclass) {
@@ -386,17 +553,43 @@ QByteArray writeDxf(const Document &document, int version) {
             auto style = data["style"].toObject();
             style.remove("rotation");
             auto text = QByteArray::fromStdString(a->text);
-            require(style.empty() && text.size() <= 255 && text.trimmed() == text &&
-                        !text.contains("%%") && !text.contains(char(92)) &&
+            bool multi = text.contains('\n');
+            require(style.empty() && !text.contains("%%") && !text.contains(char(92)) &&
+                        !text.contains("%<") &&
                         std::all_of(text.begin(), text.end(),
-                                    [](unsigned char c) { return c >= 32 && c < 127; }),
+                                    [&](unsigned char c) {
+                                        return (c >= 32 && (c < 127 || version == 2013)) ||
+                                               (multi && c == '\n');
+                                    }),
                     identifier(e.id), "LOSSY_EXPORT");
-            begin("TEXT", "AcDbText");
-            pair(10, a->position);
-            number(40, a->height);
-            put(1, text);
-            number(50, a->rotation * 360 / fullTurn);
-            put(100, "AcDbText");
+            if (multi) {
+                require(!text.contains('{') && !text.contains('}'), identifier(e.id),
+                        "LOSSY_EXPORT");
+                text.replace("\n", "\\P");
+                begin("MTEXT", "AcDbMText");
+                pair(10, a->position + rotated({0, a->height}, a->rotation));
+                number(40, a->height);
+                number(41, 0);
+                number(71, 1);
+                number(72, 1);
+                while (text.size() > 250) {
+                    int end = 250;
+                    while ((text[end] & 0xc0) == 0x80)
+                        --end;
+                    put(3, text.left(end));
+                    text.remove(0, end);
+                }
+                put(1, text);
+                pair(11, rotated({1, 0}, a->rotation));
+            } else {
+                require(text.size() <= 255, identifier(e.id), "LOSSY_EXPORT");
+                begin("TEXT", "AcDbText");
+                pair(10, a->position);
+                number(40, a->height);
+                put(1, text);
+                number(50, a->rotation * 360 / fullTurn);
+                put(100, "AcDbText");
+            }
         } else if (auto line = std::get_if<Line>(&e.shape)) {
             begin("LINE", "AcDbLine");
             pair(10, line->start);

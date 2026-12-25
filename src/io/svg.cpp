@@ -86,6 +86,42 @@ struct Reader {
         auto e = Entity{int(geometry.size() + 1), shape, layer};
         geometry.append(describe(e));
     }
+    // SVG endpoint-to-center conversion, followed by the page reflection.
+    // CAD parameters increase counterclockwise, so a positive SVG sweep
+    // starts at the mapped second endpoint.
+    void arc(const Context &ctx, const std::string &layer, Point a, Point b, double rx, double ry,
+             double rotation, bool large, bool sweep) {
+        require(rx >= 0 && ry >= 0, "SVG radii");
+        if (a.x == b.x && a.y == b.y)
+            return;
+        if (rx == 0 || ry == 0) {
+            append(Line{ctx.map(a), ctx.map(b)}, layer);
+            return;
+        }
+        double phi = std::remainder(rotation, 360.) * fullTurn / 360.;
+        auto v = rotated((a - b) * .5, -phi);
+        double length = std::hypot(v.x / rx, v.y / ry);
+        require(length > 0 && std::isfinite(length), "SVG radii");
+        if (length > 1) {
+            rx *= length;
+            ry *= length;
+            length = 1;
+        }
+        auto shift = Point{v.y / ry, -v.x / rx} *
+                     ((large == sweep ? -1 : 1) * std::sqrt((1 - length) * (1 + length)) / length);
+        auto center = ctx.map((a + b) * .5 + rotated({rx * shift.x, ry * shift.y}, phi));
+        double t1 = std::atan2(shift.y - v.y / ry, v.x / rx - shift.x);
+        double t2 = std::atan2(shift.y + v.y / ry, -v.x / rx - shift.x);
+        double start = sweep ? t2 : t1;
+        double span = positiveAngle((sweep ? t1 : t2) - start);
+        double axis = std::atan2(ctx.frame.m12(), ctx.frame.m11()) - phi;
+        double scale = std::hypot(ctx.frame.m11(), ctx.frame.m12());
+        require(span > 0 && span < fullTurn, "SVG arc");
+        if (rx == ry)
+            append(Arc{center, scale * rx, positiveAngle(axis + start), span}, layer);
+        else
+            append(Ellipse{center, scale * rx, scale * ry, axis, start, span}, layer);
+    }
     void path(const Context &ctx, const std::string &layer, QStringView data) {
         Numbers args{data};
         Point at{}, start{};
@@ -107,7 +143,25 @@ struct Reader {
             }
             require(started, "SVG path move");
             Point next = at;
-            if (command == 'Q' || command == 'C') {
+            if (command == 'A') {
+                auto rx = args.number(), ry = args.number(), rotation = args.number();
+                auto flag = [&] {
+                    args.spaces();
+                    if (args.input.startsWith(',')) {
+                        args.input = args.input.sliced(1);
+                        args.spaces();
+                    }
+                    require(!args.input.empty() &&
+                                (args.input.front() == '0' || args.input.front() == '1'),
+                            "SVG arc flag");
+                    bool value = args.input.front() == '1';
+                    args.input = args.input.sliced(1);
+                    return value;
+                };
+                bool large = flag(), sweep = flag();
+                next = pos();
+                arc(ctx, layer, at, next, rx, ry, rotation, large, sweep);
+            } else if (command == 'Q' || command == 'C') {
                 Arr controls{xy(ctx.map(at)), xy(ctx.map(pos()))};
                 if (command == 'C')
                     controls.append(xy(ctx.map(pos())));
