@@ -296,6 +296,15 @@ Window::Window(bool enableRecovery)
         canvas->construction = on;
         canvas->begin();
     });
+    auto constraints = view->addAction(tr("Show sketch constraints"));
+    constraints->setObjectName("view.constraints");
+    constraints->setCheckable(true);
+    constraints->setShortcut(QKeySequence("Ctrl+Shift+K"));
+    connect(constraints, &QAction::toggled, this, [=](bool on) {
+        canvas->showConstraints = on;
+        canvas->update();
+        canvas->changed();
+    });
     auto measureAction = view->addAction(tr("Measure selected"));
     measureAction->setObjectName("inspect.measure");
     connect(measureAction, &QAction::triggered, this, [=, this] {

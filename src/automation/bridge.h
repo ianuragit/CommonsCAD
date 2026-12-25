@@ -24,7 +24,7 @@ class Bridge : public QObject {
     void listen();
     void approve(bool edit);
     void stop();
-    QString endpoint() const { return server.serverName(); }
+    QString endpoint() const { return server.serverName().section('/', -1); }
     bool pending() const { return peer && credential.isEmpty(); }
 };
 } // namespace cad

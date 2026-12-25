@@ -53,8 +53,9 @@ static const QMap<QString, QString> remedies = {
     {"FILE_CONFLICT", "The drawing changed on disk or another writer holds the file. Save a copy "
                       "under a new name and review changes before replacing it."},
     {"UNSUPPORTED_ENTITY", "Check the supported entity types for this operation in cad_describe."},
-    {"INVALID_EXPRESSION", "Use known parameters, numbers with mm, cm, m or in and dimensionless "
-                           "factors. Add only like quantities. A driver needs positive length."},
+    {"INVALID_EXPRESSION",
+     "Use known parameters, numbers with mm, cm, m or in and dimensionless "
+     "factors. Add only like quantities. Only distanceX and distanceY accept signed lengths."},
     {"DEPENDENCY_CYCLE",
      "Remove the link or expression that depends on itself directly or through other members."},
     {"CONSTRAINT_CONFLICT", "Query constraints on the indicated entity. Change or remove the "
@@ -514,7 +515,11 @@ static Obj buildCommands() {
           {"tips", arrayOf(p, 1, 16)},
           {"height", sizeRule},
           {"symbol", choice({"none", "datum", "frame", "finish", "filletWeld"})}},
-         {{"position", b}, {"text", "A"}, {"tips", Arr{o}}, {"height", 3}, {"symbol", "datum"}},
+         {{"position", b},
+          {"text", "A"},
+          {"tips", Arr{Value(o)}},
+          {"height", 3},
+          {"symbol", "datum"}},
          true);
     options("draw.leader", {{"style", style}});
     form("draw.text", "Text",
@@ -651,9 +656,11 @@ static Obj buildCommands() {
          "override, arrow and alternate inches affect display only.",
          {{"style", style}}, {{"style", Obj{{"height", 4}, {"mask", true}}}}, "draw.text");
     edit("constraint.bind", "Expression driver",
-         "Bind a dimension to a positive length expression, for example Pitch * 2. Remove frees "
+         "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY "
+         "accept signed lengths. Remove frees "
          "the driver and leaves geometry in place.",
-         {{"kind", choice({"width", "height", "radius", "diameter", "length"})},
+         {{"kind",
+           choice({"width", "height", "radius", "diameter", "length", "distanceX", "distanceY"})},
           {"expression", text()},
           {"action", choice({"set", "remove"})}},
          {{"kind", "length"}, {"expression", "2 * (1 in + 4.6 mm)"}, {"action", "set"}});
@@ -667,13 +674,14 @@ static Obj buildCommands() {
           {"action", choice({"set", "remove"})}},
          {{"other", "e2"}, {"kind", "parallel"}, {"action", "set"}});
     edit("constraint.set", "Driving constraint",
-         "Set a positive length in mm on a line, width or height on a rectangle, or radius or "
+         "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in "
+         "radians from -2π to 2π. Use positive width or height on a rectangle, or radius or "
          "diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or "
          "anchor (start, center, lower corner or point). Remove ignores value. Query constraints "
          "to check degrees of freedom.",
          {{"action", choice({"set", "remove"})},
           {"kind", choice({"width", "height", "length", "radius", "diameter", "horizontal",
-                           "vertical", "fixed", "anchor"})},
+                           "vertical", "fixed", "anchor", "distanceX", "distanceY", "angle"})},
           {"value", n}},
          {{"action", "set"}, {"kind", "length"}, {"value", 42}});
     edit("modify.copy", "Copy", "Create a translated copy. Enter a nonzero displacement [dx,dy].",

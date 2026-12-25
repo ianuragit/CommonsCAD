@@ -1,4 +1,5 @@
 #include "protocol.h"
+#include "automation/endpoint.h"
 #include "io/native.h"
 #include <QDeadlineTimer>
 #include <QFile>
@@ -118,7 +119,8 @@ int launch(QStringList args, bool mcp) {
         if (!QRegularExpression("^commonscad-[0-9a-f-]{36}$").match(name).hasMatch())
             return 2;
         QLocalSocket socket;
-        socket.connectToServer(name);
+        socket.connectToServer(localEndpoint(name));
+        socket.setReadBufferSize(2097153);
         if (!socket.waitForConnected(3000)) {
             std::cerr << "No local session. Enable automation and copy a new configuration.\n";
             return 2;

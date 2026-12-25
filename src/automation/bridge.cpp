@@ -1,4 +1,5 @@
 #include "bridge.h"
+#include "endpoint.h"
 namespace cad {
 Bridge::Bridge(DocumentService &service, QObject *parent) : QObject(parent), service(service) {
     server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -9,7 +10,7 @@ Bridge::Bridge(DocumentService &service, QObject *parent) : QObject(parent), ser
 }
 void Bridge::listen() {
     stop();
-    if (!server.listen("commonscad-" + uuid())) {
+    if (!server.listen(localEndpoint("commonscad-" + uuid()))) {
         status(tr("Cannot listen on local socket"));
         return;
     }

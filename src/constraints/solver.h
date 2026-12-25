@@ -33,6 +33,7 @@ inline Point origin(const Shape &s) {
         return v->center;
     return std::get<Circle>(s).center;
 }
+Status solveLine(Line &line, const Drivers &values, bool apply);
 // Closed-form projection for an isolated primitive. Only independent drivers are accepted.
 inline Status project(Shape &s, const Drivers &drivers, bool apply) {
     if (drivers.empty())
@@ -46,7 +47,8 @@ inline Status project(Shape &s, const Drivers &drivers, bool apply) {
     if (drivers.contains("radius") && drivers.contains("diameter"))
         return drivers.at("radius") * 2 == drivers.at("diameter") ? Status::redundant
                                                                   : Status::conflict;
-    auto line = std::get_if<Line>(&s);
+    if (auto line = std::get_if<Line>(&s))
+        return solveLine(*line, drivers, apply);
     auto rect = std::get_if<Rectangle>(&s);
     auto circle = std::get_if<Circle>(&s);
     auto arc = std::get_if<Arc>(&s);
@@ -60,23 +62,7 @@ inline Status project(Shape &s, const Drivers &drivers, bool apply) {
             if (key == "anchor" || key == "fixed")
                 continue;
         }
-        if (line && (key == "horizontal" || key == "vertical" || key == "length")) {
-            auto d = line->end - line->start;
-            auto length = d.norm();
-            if (key == "length") {
-                if (!apply && std::abs(length - value) > tol)
-                    return Status::conflict;
-                if (apply)
-                    line->end = line->start + d * (value / length);
-            } else {
-                bool horizontal = key == "horizontal";
-                if (!apply && std::abs(horizontal ? d.y : d.x) > tol)
-                    return Status::conflict;
-                if (apply)
-                    line->end = line->start + (horizontal ? Point{d.x < 0 ? -length : length, 0}
-                                                          : Point{0, d.y < 0 ? -length : length});
-            }
-        } else if (rect && (key == "width" || key == "height")) {
+        if (rect && (key == "width" || key == "height")) {
             auto &end = key == "width" ? rect->high.x : rect->high.y;
             auto start = key == "width" ? rect->low.x : rect->low.y;
             if (!apply && std::abs(end - start - value) > tol)

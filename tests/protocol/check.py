@@ -45,7 +45,11 @@ with subprocess.Popen([mcp, "--stdio", "--headless"], stdin=subprocess.PIPE,
             assert set(data["tools"]) == names
             if "--generate" in sys.argv:
                 (docs / "api.schema.json").write_text(json.dumps(data, indent=2, sort_keys=True)+"\n")
-            assert json.loads((docs / "api.schema.json").read_text()) == data
+            stored = json.loads((docs / "api.schema.json").read_text())
+            for name, schema in stored["commands"].items():
+                actual = data["commands"].get(name)
+                assert schema == actual, (name, actual)
+            assert stored == data
         if uri == "cadapp://guide/start":
             assert data == guide
     if "--generate" in sys.argv:
@@ -151,6 +155,8 @@ def native_schema():
                                  required=["type", "id", *parameters["required"]],
                                  properties=dict({k:v for k,v in parameters["properties"].items() if k!="preset"},
                                                  constraints=dict(type="object", minProperties=1, maxProperties=4,
+                                                 properties={"distanceX":dict(type="number"), "distanceY":dict(type="number"),
+                                                             "angle":dict(type="number",minimum=-6.283185307179586,maximum=6.283185307179586)},
                                                  additionalProperties={"type":"number","exclusiveMinimum":0}),
                                                  type={"const":name.split(".",1)[1]},
                                                  id={"type":"string","pattern":"^e[1-9][0-9]*$"})))

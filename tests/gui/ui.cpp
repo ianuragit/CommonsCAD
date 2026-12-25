@@ -22,6 +22,10 @@ class Ui : public QObject {
         QCOMPARE(line->text(), "20,20");
         QTest::keyClick(line, Qt::Key_Down);
         QCOMPARE(line->text(), "draft");
+        auto constraints = w.findChild<QAction *>("view.constraints");
+        QVERIFY(constraints && !constraints->isChecked());
+        constraints->trigger();
+        QVERIFY(constraints->isChecked());
         auto original = status->text();
         w.findChild<QAction *>("view.zoomWindow")->trigger();
         auto middle = c->rect().center();
@@ -369,6 +373,8 @@ class Ui : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&w));
         auto button = [&](QString id) { return w.findChild<QPushButton *>("connection." + id); };
         button("start")->click();
+        QVERIFY2(button("copy")->isEnabled(),
+                 qPrintable(w.findChild<QLabel *>("connection.status")->text()));
         button("copy")->click();
         auto config = QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8()).object();
         auto client = config["mcpServers"].toObject()["commonscad"].toObject();
@@ -377,7 +383,7 @@ class Ui : public QObject {
         for (auto arg : client["args"].toArray())
             arguments.append(arg.toString());
         mcp.start(client["command"].toString(), arguments);
-        QVERIFY(mcp.waitForStarted());
+        QVERIFY2(mcp.waitForStarted(), qPrintable(mcp.errorString()));
         QTRY_VERIFY(button("edit")->isEnabled());
         button("edit")->click();
         mcp.write(

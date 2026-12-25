@@ -38,7 +38,7 @@ Use the [command schemas](automation/api.schema.json) for examples, fields, vali
 | Local edits | Vertex or control position, polyline closure, reverse a line or polyline, line length, circle or arc radius, split line or arc |
 | Boundaries | Line pair fillet and chamfer. Trim or extend a supported endpoint to a line or circular boundary. Offset line, rectangle, circle or circular arc |
 | Annotation | Multiline labels, leaders, linear and rotated dimensions, angular and arc length labels, point ordinates, circle callouts, hatches with circular holes |
-| Driving constraints | Use constraint.set on an isolated primitive. Set value 1 for fixed, anchor, horizontal or vertical. Length, width, height, radius and diameter are positive mm. Choose remove to release one driver |
+| Driving constraints | Use constraint.set on an isolated primitive. Set value 1 for fixed, anchor, horizontal or vertical. Length, width, height, radius and diameter are positive mm. Line distanceX and distanceY are signed end minus start components in mm. Set angle in radians within one turn. Use View → Show sketch constraints (Ctrl+Shift+K) for driver and link labels. Choose remove to release one driver |
 
 Deleting a constrained entity requires removing its drivers first. Moving a reference refreshes linked annotations. A missing or incompatible reference leaves a visible orphan and blocks plotting until repaired or removed. Review [remaining work](../ROADMAP.md).
 

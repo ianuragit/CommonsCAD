@@ -162,25 +162,25 @@ Status follow(Shape &target, const Shape &source, const Relation &link, const Dr
     if (drivers.contains("fixed"))
         return Status::conflict;
     if (a && b && (kind == "parallel" || kind == "perpendicular" || kind == "equal")) {
-        auto direction = a->end - a->start;
+        auto combined = drivers;
         if (kind == "equal") {
             if (drivers.contains("length"))
                 return Status::redundant;
-            if (std::abs(a->length() - b->length()) <= tolerance(a->start))
-                return Status::valid;
-            direction = direction * (b->length() / a->length());
+            combined["length"] = b->length();
         } else {
-            if (drivers.contains("horizontal") || drivers.contains("vertical"))
+            if (drivers.contains("horizontal") || drivers.contains("vertical") ||
+                drivers.contains("angle"))
                 return Status::conflict;
             auto v = b->end - b->start;
             if (kind == "perpendicular")
                 v = {-v.y, v.x};
-            auto desired = v * ((direction.dot(v) < 0 ? -1 : 1) * a->length() / b->length());
-            if ((desired - direction).norm() <= tolerance(a->start))
-                return Status::valid;
-            direction = desired;
+            if (v.dot(a->end - a->start) < 0)
+                v = v * (-1);
+            combined["angle"] = std::atan2(v.y, v.x);
         }
-        a->end = a->start + direction;
+        if (solveLine(*a, combined, false) == Status::valid)
+            return Status::valid;
+        return solveLine(*a, combined, true);
     } else if (c && d && kind == "equal") {
         if (drivers.contains("radius") || drivers.contains("diameter"))
             return Status::redundant;

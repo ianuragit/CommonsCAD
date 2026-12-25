@@ -94,7 +94,7 @@ TEST_CASE("closed rectangle measurements and feature snaps") {
 }
 TEST_CASE("all registered tools support validation, rollback, replay and serialization") {
     for (auto name : commands().keys()) {
-        CAPTURE(name);
+        CAPTURE(name.toStdString());
         if (schema(name).contains("fixture"))
             continue;
         DocumentService d;
@@ -235,6 +235,7 @@ TEST_CASE("every registered primitive supports translation and serialization") {
     for (auto name : commands().keys()) {
         if (!name.startsWith("draw.") || schema(name).contains("fixture"))
             continue;
+        CAPTURE(name.toStdString());
         auto args = schema(name).value("example").toObject()["args"].toObject();
         auto shape = construct(name, args);
         auto before = bounds(shape);
@@ -295,7 +296,7 @@ TEST_CASE("targeted command examples commit once, persist and undo") {
         auto rule = schema(name);
         if (!rule.contains("fixture"))
             continue;
-        CAPTURE(name);
+        CAPTURE(name.toStdString());
         DocumentService service;
         Session session{true, true};
         auto call = [&](Obj step, int rev, QString mode = "commit") {
@@ -1009,4 +1010,68 @@ TEST_CASE("continued, baseline and angle dimensions retain feature references") 
     CHECK(std::abs(mark.value - fullTurn / 8) < 1e-12);
     model[2].shape = Line{{0, 2}, {10, 2}};
     CHECK_FALSE(updateAnnotation(mark, get));
+}
+
+TEST_CASE("line residuals distinguish incompatible, dependent and independent dimensions") {
+    Line line{{2, 7}, {5, 3}};
+    auto solve = [&](Drivers values) { return sketch::solveLine(line, values, true); };
+    using sketch::Status;
+    REQUIRE(solve({{"distanceX", -3}, {"length", 5}}) == Status::valid);
+    CHECK(line.end.x == -1);
+    CHECK(line.end.y == 3);
+    CHECK(solve({{"distanceX", -3}, {"distanceY", -4}, {"length", 5}}) == Status::redundant);
+    CHECK(solve({{"distanceX", -3}, {"distanceY", -4}, {"length", 6}}) == Status::conflict);
+    CHECK(solve({{"distanceX", 9}, {"length", 6}}) == Status::conflict);
+    CHECK(solve({{"angle", 0}, {"distanceY", 0}}) == Status::redundant);
+    CHECK(solve({{"angle", 0}, {"distanceX", -1}}) == Status::conflict);
+    CHECK(line.end.x == -1);
+    REQUIRE(solve({{"angle", -fullTurn / 8}, {"distanceY", -4}}) == Status::valid);
+    CHECK(std::abs(line.end.x - 6) < 1e-8);
+    CHECK(std::abs(line.end.y - 3) < 1e-8);
+    REQUIRE(solve({{"angle", 0}, {"length", 8}, {"anchor", 1}}) == Status::valid);
+    CHECK(line.end.x == 10);
+    CHECK(line.end.y == 7);
+}
+
+TEST_CASE(
+    "a single parameter update solves coupled distances without invalid intermediate geometry") {
+    DocumentService service;
+    Session session{true, true};
+    auto batch = [&](Arr steps) {
+        return service.call(session, "cad_batch",
+                            {{"api", 1},
+                             {"doc", "d1"},
+                             {"baseRev", service.model().revision()},
+                             {"mode", "commit"},
+                             {"requestId", uuid()},
+                             {"commands", steps}});
+    };
+    auto parameter = [](QString value) {
+        return Obj{{"command", "parameter.define"},
+                   {"args", Obj{{"name", "Pitch"}, {"expression", value}}}};
+    };
+    auto bind = [](QString kind, QString formula) {
+        return Obj{
+            {"command", "constraint.bind"},
+            {"args",
+             Obj{{"entity", "e1"}, {"kind", kind}, {"expression", formula}, {"action", "set"}}}};
+    };
+    REQUIRE(batch({Obj{{"command", "draw.line"},
+                       {"args", Obj{{"start", Arr{0, 0}}, {"end", Arr{3, 4}}}}}})["ok"]
+                .toBool());
+    auto result =
+        batch({parameter("1 mm"), bind("distanceX", "-3 * Pitch"), bind("length", "5 * Pitch")});
+    INFO(compact(result).toStdString());
+    REQUIRE(result["ok"].toBool());
+    REQUIRE(batch({parameter("10 mm")})["ok"].toBool());
+    auto line = std::get<Line>(service.model().entities().front().shape);
+    CHECK(line.end.x == -30);
+    CHECK(line.end.y == 40);
+    auto before = service.native();
+    CHECK(batch({bind("distanceX", "6 * Pitch")})["error"].toObject()["code"] ==
+          "CONSTRAINT_CONFLICT");
+    CHECK(service.native() == before);
+    DocumentService reopened;
+    REQUIRE(reopened.load(before)["ok"].toBool());
+    CHECK(reopened.native() == before);
 }

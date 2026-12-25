@@ -55,13 +55,22 @@ void solveNetwork(const sketch::Network &net, const Lookup &lookup,
             require(e, identifier(id), "CONSTRAINT_CONFLICT");
             return *e;
         };
+        std::map<int, Entity> bound;
         for (auto &[key, expression] : net.bindings) {
             auto q = values.evaluate(expression);
-            require(q.power == 1 && q.value > 0, identifier(key.first), "INVALID_EXPRESSION");
-            auto e = fetch(key.first);
+            bool signedValue = key.second == "distanceX" || key.second == "distanceY";
+            require(q.power == 1 && (signedValue || q.value > 0), identifier(key.first),
+                    "INVALID_EXPRESSION");
+            if (!bound.contains(key.first))
+                bound.emplace(key.first, fetch(key.first));
+            auto &e = bound.at(key.first);
             if (e.drivers.contains(key.second) && e.drivers.at(key.second) == q.value)
                 continue;
             e.drivers[key.second] = q.value;
+        }
+        for (auto &[id, e] : bound) {
+            if (e.drivers == fetch(id).drivers)
+                continue;
             checkDrivers(e, true);
             store(std::move(e));
         }

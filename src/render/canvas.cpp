@@ -64,6 +64,7 @@ void Canvas::paintEvent(QPaintEvent *) {
         p.restore();
         lines.clear();
     };
+    std::vector<std::pair<QPointF, QString>> labels;
     for (auto offset : service.model().within(view)) {
         const auto &e = service.model().entities()[offset];
         if (!shown(e))
@@ -73,6 +74,26 @@ void Canvas::paintEvent(QPaintEvent *) {
         const auto id = selection.empty() && hover.isEmpty() ? QString{} : identifier(e.id);
         bool active = !selection.empty() && selection.contains(id);
         bool highlighted = tool.isEmpty() && !hover.isEmpty() && hover == id && !active;
+        if (showConstraints && labels.size() < 256) {
+            const auto &links = service.model().drafting().network.links;
+            QStringList terms;
+            for (auto &[name, value] : e.drivers) {
+                auto label = QString::fromStdString(name);
+                if (name == "horizontal")
+                    label = "↔";
+                else if (name == "vertical")
+                    label = "↕";
+                else if (name != "fixed" && name != "anchor")
+                    label += "=" + QString::number(value, 'g', 6);
+                terms << label;
+            }
+            if (auto link = links.find(e.id); link != links.end())
+                terms << QString::fromStdString(link->second.kind) + " → " +
+                             identifier(link->second.source);
+            if (!terms.empty())
+                labels.emplace_back(screen(sketch::origin(e.shape)) + QPointF(8, 10),
+                                    terms.join(" · "));
+        }
         if (auto line = std::get_if<Line>(&e.shape); line && !active && !highlighted) {
             auto &layer = service.model().layers().at(e.layer);
             if (current != &layer) {
@@ -107,6 +128,15 @@ void Canvas::paintEvent(QPaintEvent *) {
         p.restore();
     }
     flush();
+    for (const auto &[at, text] : labels) {
+        p.save();
+        auto box = p.fontMetrics().boundingRect(text).adjusted(-4, -2, 4, 2);
+        box.moveTopLeft(at.toPoint());
+        p.fillRect(box, QColor("#173b43"));
+        p.setPen(QColor("#94f4cc"));
+        p.drawText(box, Qt::AlignCenter, text);
+        p.restore();
+    }
     if (selecting) {
         bool crossing = screen(cursor).x() < drag.x();
         auto ink = crossing ? QColor("#62d69a") : QColor("#72baff");

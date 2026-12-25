@@ -2665,7 +2665,7 @@
     "version": 1
   },
   "cadapp://command/constraint.bind": {
-    "effect": "Bind a dimension to a positive length expression, for example Pitch * 2. Remove frees the driver and leaves geometry in place.",
+    "effect": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
     "errors": [
       "INVALID_ARGUMENT",
       "MISSING_ARGUMENT",
@@ -2735,7 +2735,9 @@
             "height",
             "radius",
             "diameter",
-            "length"
+            "length",
+            "distanceX",
+            "distanceY"
           ],
           "type": "string"
         }
@@ -2748,7 +2750,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Bind a dimension to a positive length expression, for example Pitch * 2. Remove frees the driver and leaves geometry in place.",
+    "instructions": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
     "name": "constraint.bind",
     "native": false,
     "outputSchema": {
@@ -2900,7 +2902,7 @@
     "version": 1
   },
   "cadapp://command/constraint.set": {
-    "effect": "Set a positive length in mm on a line, width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
+    "effect": "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in radians from -2\u03c0 to 2\u03c0. Use positive width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
     "errors": [
       "INVALID_ARGUMENT",
       "MISSING_ARGUMENT",
@@ -2967,7 +2969,10 @@
             "horizontal",
             "vertical",
             "fixed",
-            "anchor"
+            "anchor",
+            "distanceX",
+            "distanceY",
+            "angle"
           ],
           "type": "string"
         },
@@ -2985,7 +2990,7 @@
       ],
       "type": "object"
     },
-    "instructions": "Set a positive length in mm on a line, width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
+    "instructions": "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in radians from -2\u03c0 to 2\u03c0. Use positive width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
     "name": "constraint.set",
     "native": false,
     "outputSchema": {
@@ -10417,7 +10422,7 @@
     "code": "INVALID_EXPRESSION",
     "guide": "cadapp://errors/INVALID_EXPRESSION",
     "message": "invalid expression",
-    "remedy": "Use known parameters, numbers with mm, cm, m or in and dimensionless factors. Add only like quantities. A driver needs positive length."
+    "remedy": "Use known parameters, numbers with mm, cm, m or in and dimensionless factors. Add only like quantities. Only distanceX and distanceY accept signed lengths."
   },
   "cadapp://errors/INVALID_REGION": {
     "code": "INVALID_REGION",
@@ -13284,7 +13289,7 @@
         "version": 1
       },
       "constraint.bind": {
-        "effect": "Bind a dimension to a positive length expression, for example Pitch * 2. Remove frees the driver and leaves geometry in place.",
+        "effect": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
         "errors": [
           "INVALID_ARGUMENT",
           "MISSING_ARGUMENT",
@@ -13354,7 +13359,9 @@
                 "height",
                 "radius",
                 "diameter",
-                "length"
+                "length",
+                "distanceX",
+                "distanceY"
               ],
               "type": "string"
             }
@@ -13367,7 +13374,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Bind a dimension to a positive length expression, for example Pitch * 2. Remove frees the driver and leaves geometry in place.",
+        "instructions": "Bind a dimension to a length expression such as Pitch * 2. Only distanceX and distanceY accept signed lengths. Remove frees the driver and leaves geometry in place.",
         "name": "constraint.bind",
         "native": false,
         "outputSchema": {
@@ -13519,7 +13526,7 @@
         "version": 1
       },
       "constraint.set": {
-        "effect": "Set a positive length in mm on a line, width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
+        "effect": "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in radians from -2\u03c0 to 2\u03c0. Use positive width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
         "errors": [
           "INVALID_ARGUMENT",
           "MISSING_ARGUMENT",
@@ -13586,7 +13593,10 @@
                 "horizontal",
                 "vertical",
                 "fixed",
-                "anchor"
+                "anchor",
+                "distanceX",
+                "distanceY",
+                "angle"
               ],
               "type": "string"
             },
@@ -13604,7 +13614,7 @@
           ],
           "type": "object"
         },
-        "instructions": "Set a positive length in mm on a line, width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
+        "instructions": "Lines accept length, signed distanceX or distanceY (end minus start in mm), and angle in radians from -2\u03c0 to 2\u03c0. Use positive width or height on a rectangle, or radius or diameter on a circle or arc. Use 1 for horizontal or vertical lines, fixed geometry or anchor (start, center, lower corner or point). Remove ignores value. Query constraints to check degrees of freedom.",
         "name": "constraint.set",
         "native": false,
         "outputSchema": {
