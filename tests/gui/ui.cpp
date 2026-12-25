@@ -9,6 +9,7 @@
 #include <QPlainTextEdit>
 #include <QtTest>
 #include <QtWidgets>
+#include <future>
 class Ui : public QObject {
     Q_OBJECT
   private slots:
@@ -701,6 +702,65 @@ class Ui : public QObject {
         QTRY_VERIFY(server.connection().isEmpty());
         QVERIFY(service.model().entities().empty());
         QCOMPARE(service.model().revision(), 0);
+    }
+    void interruptedPublication() {
+        using namespace cad;
+        DocumentService service;
+        Session human{true, true};
+        auto result = service.call(human, "cad_batch",
+                                   {{"api", 1},
+                                    {"doc", "d1"},
+                                    {"baseRev", 0},
+                                    {"requestId", "seed"},
+                                    {"mode", "commit"},
+                                    {"commands", Arr{schema("draw.line")["example"]}}});
+        QVERIFY(result["ok"].toBool());
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        for (auto extension : {"pdf", "dxf", "svg", "png"}) {
+            Bridge server(service, nullptr);
+            server.status = [](QString) {};
+            server.edited = [] { QFAIL("Interrupted export changed the drawing"); };
+            server.listen();
+            // The server deliberately avoids a nested event loop while publishing.
+            // Drop a real peer on a separate thread only after its final challenge.
+            auto client = std::async(std::launch::async, [name = server.endpoint()] {
+                QLocalSocket socket;
+                socket.connectToServer(localEndpoint(name));
+                if (!socket.waitForConnected(3000))
+                    return false;
+                auto line = [&]() -> QByteArray {
+                    QDeadlineTimer limit(5000);
+                    while (!socket.canReadLine())
+                        if (limit.hasExpired() ||
+                            !socket.waitForReadyRead(int(limit.remainingTime())))
+                            return {};
+                    return socket.readLine();
+                };
+                auto credential = QString::fromUtf8(line().trimmed());
+                if (credential.size() != 72)
+                    return false;
+                Obj input{{"api", 1},           {"doc", "d1"},
+                          {"baseRev", 1},       {"requestId", "publish"},
+                          {"action", "export"}, {"mode", "commit"}};
+                socket.write(
+                    compact({{"tool", "cad_files"}, {"credential", credential}, {"input", input}}) +
+                    "\n");
+                socket.flush();
+                auto challenge = QJsonDocument::fromJson(line()).object();
+                socket.abort();
+                return !challenge["confirm"].toString().isEmpty();
+            });
+            QTRY_VERIFY(server.pending());
+            server.approve(false);
+            auto path = dir.filePath(QString("drawing.") + extension);
+            QVERIFY(server.allowExport(server.connection(), path));
+            QTRY_VERIFY(server.connection().isEmpty());
+            QVERIFY2(client.get(), extension);
+            QVERIFY(!QFile::exists(path));
+            QVERIFY(QDir(dir.path()).entryList(QDir::Files | QDir::Hidden).empty());
+            QCOMPARE(service.model().revision(), 1);
+        }
     }
     void exportPermission() {
         QTemporaryDir dir;
