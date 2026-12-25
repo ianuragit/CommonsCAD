@@ -1,5 +1,7 @@
 #include "bridge.h"
 #include "endpoint.h"
+#include "io/grant.h"
+#include <QDateTime>
 namespace cad {
 Bridge::Bridge(DocumentService &service, QObject *parent) : QObject(parent), service(service) {
     server.setSocketOptions(QLocalServer::UserAccessOption);
@@ -51,10 +53,25 @@ void Bridge::approve(bool edit) {
     session = Session{true, edit};
     credential = uuid() + uuid();
     timer.start(600000);
+    allowance = 120;
+    rateWindow = QDeadlineTimer(1000);
     expiry = QDeadlineTimer(600000);
     peer->write(credential.toUtf8() + "\n");
     status(edit ? tr("Connected • inspect and edit • 10 min")
                 : tr("Connected • inspect only • 10 min"));
+}
+bool Bridge::allowExport(const QString &id, const QString &path) {
+    if (id.isEmpty() || connection() != id || !session.exportPath.isEmpty())
+        return false;
+    auto suffix = QFileInfo(path).suffix().toLower();
+    if (!QStringList{"pdf", "png", "svg", "dxf"}.contains(suffix))
+        return false;
+    session.exportPath = newFileGrant(path);
+    if (session.exportPath.isEmpty())
+        return false;
+    status(tr("Connected • %1 • one new %2 export")
+               .arg(session.edit ? tr("edit") : tr("inspect"), suffix));
+    return true;
 }
 void Bridge::receive() {
     int remaining = 16;
@@ -63,6 +80,12 @@ void Bridge::receive() {
             QTimer::singleShot(0, this, &Bridge::receive);
             return;
         }
+        if (rateWindow.hasExpired()) {
+            allowance = 120;
+            rateWindow = QDeadlineTimer(1000);
+        }
+        if (--allowance < 0)
+            return stop();
         auto line = peer->readLine();
         if (line.size() > 1048576)
             return stop();
@@ -73,13 +96,21 @@ void Bridge::receive() {
         auto tool = request["tool"].toString();
         auto rev = service.model().revision();
         auto reply = service.call(session, tool, request["input"].toObject());
+        auto operation = tools().contains(tool) ? tool : tr("unknown");
+        auto outcome = reply["ok"].toBool()
+                           ? QStringLiteral("OK")
+                           : reply.value("error").toObject().value("code").toString();
+        recent.prepend(QDateTime::currentDateTimeUtc().toString(Qt::ISODate) + "  " + operation +
+                       "  " + outcome + "  r" + QString::number(service.model().revision()));
+        if (recent.size() > 64)
+            recent.removeLast();
         peer->write(compact(reply) + "\n");
         if (service.model().revision() != rev)
             edited();
         status(tr("Connected • %1 • %2 • %3")
-                   .arg(session.edit ? tr("edit") : tr("inspect"),
-                        tools().contains(tool) ? tool : tr("unknown"),
-                        reply["ok"].toBool() ? tr("OK") : tr("denied or invalid")));
+                   .arg((session.edit ? tr("edit") : tr("inspect")) +
+                            (session.exportPath.isEmpty() ? QString{} : tr(" + export")),
+                        operation, reply["ok"].toBool() ? tr("OK") : tr("denied or invalid")));
     }
     if (peer && peer->bytesAvailable() >= peer->readBufferSize())
         stop();

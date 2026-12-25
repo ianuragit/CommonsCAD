@@ -41,7 +41,7 @@ set_target_properties(cadapp PROPERTIES MACOSX_BUNDLE_GUI_IDENTIFIER org.commons
  MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}" MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
 
 if(BUILD_TESTING)
-  add_executable(core_tests tests/unit/core.cpp)
+  add_executable(core_tests tests/unit/core.cpp tests/fuzz/import.cpp)
   target_link_libraries(core_tests PRIVATE commands Catch2::Catch2WithMain)
   add_test(NAME core COMMAND core_tests)
   add_executable(ui_tests tests/gui/ui.cpp)

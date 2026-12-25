@@ -1,3 +1,5 @@
+#include "automation/bridge.h"
+#include "automation/endpoint.h"
 #include "ui/window.h"
 #include <QTextBrowser>
 #include <QtTest>
@@ -367,6 +369,62 @@ class Ui : public QObject {
         enter("3,4");
         QCOMPARE(list->count(), 5);
     }
+    void exportPermission() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        cad::DocumentService service;
+        cad::Session human{true, true};
+        auto line = cad::schema("draw.line")["example"].toObject();
+        auto result = service.call(human, "cad_batch",
+                                   {{"api", 1},
+                                    {"doc", "d1"},
+                                    {"baseRev", 0},
+                                    {"requestId", "seed"},
+                                    {"mode", "commit"},
+                                    {"commands", cad::Arr{line}}});
+        QVERIFY(result["ok"].toBool());
+        cad::Bridge server(service, nullptr);
+        server.status = [](QString) {};
+        server.edited = []() {};
+        server.listen();
+        QLocalSocket client;
+        client.connectToServer(cad::localEndpoint(server.endpoint()));
+        QTRY_VERIFY(server.pending());
+        const auto output = dir.filePath("owner.pdf");
+        QVERIFY(!server.allowExport({}, output));
+        server.approve(false);
+        QTRY_VERIFY(client.canReadLine());
+        auto credential = QString::fromUtf8(client.readLine().trimmed());
+        auto request = [&](QString mode, QString id) {
+            cad::Obj input{{"api", 1},     {"doc", "d1"},     {"baseRev", 1},
+                           {"mode", mode}, {"requestId", id}, {"action", "export"}};
+            client.write(
+                cad::compact(
+                    {{"tool", "cad_files"}, {"credential", credential}, {"input", input}}) +
+                "\n");
+            client.flush();
+        };
+        request("commit", "first");
+        QTRY_VERIFY(client.canReadLine());
+        QVERIFY(client.readLine().contains("PERMISSION_DENIED"));
+        auto active = server.connection();
+        QVERIFY(!server.allowExport("other", output));
+        QVERIFY(server.allowExport(active, output));
+        QVERIFY(!server.allowExport(active, dir.filePath("other.pdf")));
+        request("preview", "preview");
+        QTRY_VERIFY(client.canReadLine());
+        QVERIFY(QJsonDocument::fromJson(client.readLine()).object()["ok"].toBool());
+        QVERIFY(!QFileInfo::exists(output));
+        request("commit", "export");
+        QTRY_VERIFY(client.canReadLine());
+        QVERIFY(QJsonDocument::fromJson(client.readLine()).object()["ok"].toBool());
+        QVERIFY(QFileInfo::exists(output));
+        request("commit", "again");
+        QTRY_VERIFY(client.canReadLine());
+        QVERIFY(client.readLine().contains("PERMISSION_DENIED"));
+        server.stop();
+        QVERIFY(!server.allowExport(active, dir.filePath("other.pdf")));
+    }
     void attachment() {
         cad::Window w;
         w.show();
@@ -385,7 +443,9 @@ class Ui : public QObject {
         mcp.start(client["command"].toString(), arguments);
         QVERIFY2(mcp.waitForStarted(), qPrintable(mcp.errorString()));
         QTRY_VERIFY(button("edit")->isEnabled());
+        QVERIFY(!button("export")->isEnabled());
         button("edit")->click();
+        QVERIFY(button("export")->isEnabled());
         mcp.write(
             R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}})"
             "\n");
@@ -400,7 +460,15 @@ class Ui : public QObject {
         QTRY_VERIFY(mcp.canReadLine());
         QVERIFY(mcp.readLine().contains("entityId"));
         QCOMPARE(w.findChild<QListWidget *>("entities.list")->count(), 1);
+        button("activity")->click();
+        auto instructions = w.findChild<QTextBrowser *>("automation.instructions");
+        auto log = instructions->toPlainText();
+        QVERIFY(log.contains("cad_execute"));
+        QVERIFY(!log.contains("30,40"));
+        button("clear")->click();
+        QVERIFY(!instructions->toPlainText().contains("cad_execute"));
         button("stop")->click();
+        QVERIFY(!button("export")->isEnabled());
         mcp.write(
             R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cad_query","arguments":{"api":1,"doc":"d1","query":"summary"}}})"
             "\n");

@@ -6,6 +6,7 @@
 #include "commands/edit.h"
 #include "document/association.h"
 #include "io/export.h"
+#include "io/grant.h"
 #include "io/native.h"
 #include <QCryptographicHash>
 namespace cad {
@@ -51,6 +52,14 @@ Obj DocumentService::call(Session &session, QString tool, Obj input) {
         return response;
     } catch (Failure f) {
         auto response = error(f);
+        if (session.inspect && f.code == "STALE_REVISION" && input.contains("baseRev")) {
+            auto reason = response["error"].toObject();
+            reason["details"] =
+                Obj{{"expected", input.value("baseRev")}, {"actual", drawing.revision()}};
+            reason["retryable"] = true;
+            reason["next"] = Obj{{"query", "changes"}, {"since", input.value("baseRev")}};
+            response["error"] = reason;
+        }
         if (session.inspect) {
             response["doc"] = handle;
             response["rev"] = drawing.revision();
@@ -74,6 +83,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
     Obj data{{"mode", input["mode"]}};
     if (tool == "cad_files" && input["action"] == "export") {
         require(!session.exportPath.isEmpty(), "exportNew", "PERMISSION_DENIED");
+        require(validGrant(session.exportPath), "destination", "PATH_NOT_GRANTED");
         require(!input.contains("layouts") || (!input.contains("scale") && !input.contains("dpi") &&
                                                !input.contains("version")),
                 "layouts");
@@ -88,6 +98,7 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                     !input.contains("version"),
                 "save");
         require(!session.destination.isEmpty(), "saveNew", "PERMISSION_DENIED");
+        require(validGrant(session.destination), "destination", "PATH_NOT_GRANTED");
         if (commit) {
             auto saved = saveDrawing(*this, session.destination, false);
             require(saved["ok"].toBool(), "destination", "FILE_ERROR");

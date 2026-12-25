@@ -1,5 +1,6 @@
 #include "export.h"
 #include "dxf.h"
+#include "grant.h"
 #include "render/paint.h"
 #include <QBuffer>
 #include <QFileInfo>
@@ -79,6 +80,8 @@ static void renderLayouts(QPdfWriter &pdf, const Document &model, const Arr &lay
 }
 Obj plot(const Document &model, const QString &destination, double scale, int dpi, bool replace,
          bool preview, int version, Arr layouts) {
+    if (!replace && !preview)
+        require(validGrant(destination), "destination", "PATH_NOT_GRANTED");
     auto format = QFileInfo(destination).suffix().toLower();
     Arr pages;
     for (auto name : layouts) {
@@ -100,7 +103,8 @@ Obj plot(const Document &model, const QString &destination, double scale, int dp
                 require(fresh.open() && fresh.write(bytes) == bytes.size() && fresh.flush(),
                         "destination", "FILE_ERROR");
                 fresh.close();
-                require(fresh.rename(destination), "destination", "FILE_ERROR");
+                require(validGrant(destination) && fresh.rename(destination), "destination",
+                        "FILE_ERROR");
                 fresh.setAutoRemove(false);
             }
         }
@@ -183,7 +187,7 @@ Obj plot(const Document &model, const QString &destination, double scale, int dp
     else {
         require(fresh.flush(), "destination", "FILE_ERROR");
         fresh.close();
-        require(fresh.rename(destination), "destination", "FILE_ERROR");
+        require(validGrant(destination) && fresh.rename(destination), "destination", "FILE_ERROR");
         fresh.setAutoRemove(false);
     }
     return report;

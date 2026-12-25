@@ -3,6 +3,7 @@
 #include "commands/constraints.h"
 #include "commands/drafting.h"
 #include "document/association.h"
+#include "grant.h"
 namespace cad {
 Obj DocumentService::native() const {
     Arr geometry;
@@ -202,11 +203,13 @@ Obj saveDrawing(const DocumentService &source, const QString &destination, bool 
         if (!f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size() || !f.commit())
             return error({"FILE_ERROR", "destination"});
     } else {
+        if (!validGrant(destination))
+            return error({"PATH_NOT_GRANTED", "destination"});
         QTemporaryFile f(QFileInfo(destination).absolutePath() + "/.commonscad-XXXXXX");
         if (!f.open() || f.write(bytes) != bytes.size() || !f.flush())
             return error({"FILE_ERROR", "destination"});
         f.close();
-        if (!f.rename(destination))
+        if (!validGrant(destination) || !f.rename(destination))
             return error({"FILE_ERROR", "destination"});
         f.setAutoRemove(false);
     }

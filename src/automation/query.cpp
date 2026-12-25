@@ -4,11 +4,15 @@
 #include "document/association.h"
 #include "geometry/contours.h"
 #include "service.h"
+#include <QCryptographicHash>
 namespace cad {
 static Arr boxArray(Box b) { return {xy(b.low), xy(b.high)}; }
 Obj DocumentService::query(Obj q) const {
     auto name = q["query"].toString();
     int rev = drawing.revision();
+    require(!q.contains("cursor") || name == "entities" || name == "measure" ||
+                name == "constraints",
+            "cursor", "RESYNC_REQUIRED");
     require(!q.contains("baseRev") || q["baseRev"] == rev, "baseRev", "STALE_REVISION");
     Obj result;
     int budget = q["bytes"].toInt(8192);
@@ -156,11 +160,19 @@ Obj DocumentService::query(Obj q) const {
         result["changes"] = changes;
     } else {
         int offset = 0;
+        auto cursorPrefix = [this, rev, q]() {
+            auto filters = q;
+            for (auto key : {"cursor", "bytes", "limit", "fields", "baseRev"})
+                filters.remove(key);
+            auto digest = QCryptographicHash::hash(persistent.toUtf8() + compact(filters),
+                                                   QCryptographicHash::Sha256);
+            return QString::number(rev) + ":" + QString::fromLatin1(digest.left(10).toHex()) + ":";
+        };
         if (q.contains("cursor")) {
             auto parts = q["cursor"].toString().split(':');
             bool ok = false;
             offset = parts.last().toInt(&ok);
-            require(parts.size() == 2 && parts.first() == QString::number(rev) && ok && offset >= 0,
+            require(ok && offset > 0 && q["cursor"] == cursorPrefix() + QString::number(offset),
                     "cursor", "RESYNC_REQUIRED");
         }
         auto ids = q["ids"].toArray(), fields = q["fields"].toArray(),
@@ -321,7 +333,7 @@ Obj DocumentService::query(Obj q) const {
         require(!items.empty() || !full, "fields", "RESPONSE_TOO_LARGE");
         result = {{"items", items}, {"total", total}};
         if (full)
-            result["cursor"] = QString::number(rev) + ":" + QString::number(offset + items.size());
+            result["cursor"] = cursorPrefix() + QString::number(offset + items.size());
     }
     require(compact(result).size() <= budget, "bytes", "RESPONSE_TOO_LARGE");
     return result;

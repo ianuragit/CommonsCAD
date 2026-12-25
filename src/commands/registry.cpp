@@ -50,6 +50,8 @@ void validate(Value v, Obj rule, QString path) {
         require(v.isBool(), path);
 }
 static const QMap<QString, QString> remedies = {
+    {"PATH_NOT_GRANTED",
+     "Choose an unused destination in an existing directory and request a fresh file grant."},
     {"FILE_CONFLICT", "The drawing changed on disk or another writer holds the file. Save a copy "
                       "under a new name and review changes before replacing it."},
     {"UNSUPPORTED_ENTITY", "Check the supported entity types for this operation in cad_describe."},
@@ -1027,6 +1029,13 @@ Obj resources() {
                                {"draw.circle", "C"},
                                {"snap.toggle", "F3"},
                                {"connection.start", "Connect external tools"},
+                               {"connection.export", "Allow one new export"},
+                               {"connection.activity", "Review local activity"},
+                               {"connection.clear", "Clear local activity"},
+                               {"connection.copy", "Copy connection configuration"},
+                               {"connection.inspect", "Approve inspection"},
+                               {"connection.edit", "Approve inspection and drawing edits"},
+                               {"view.constraints", "Show sketch constraints"},
                                {"connection.stop", "Stop automation"}};
     auto map = r["cadapp://ui/map"].toObject();
     map["selection.group"] = "Edit > Select group";

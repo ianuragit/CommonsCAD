@@ -104,8 +104,12 @@ with subprocess.Popen([mcp, "--stdio", "--headless", *grant], stdin=subprocess.P
     assert intersections["data"]["kind"] == "discrete" and len(intersections["data"]["points"]) == 2
     page = query(limit=1)["data"]
     assert query(cursor=page["cursor"], fields=["id"])["data"]["items"] == [{"id":"e2"}]
+    assert query(cursor=page["cursor"], type="circle")["error"]["code"]=="RESYNC_REQUIRED"
+    assert query(cursor="1:1")["error"]["code"]=="RESYNC_REQUIRED"
     assert query(bounds=[[9,9],[10,10]], type="circle")["data"]["total"] == 1
-    assert tool("cad_batch", **dict(batch, requestId="next"))["error"]["code"] == "STALE_REVISION"
+    stale = tool("cad_batch", **dict(batch, requestId="next"))["error"]
+    assert stale["code"] == "STALE_REVISION" and stale["details"] == dict(expected=0,actual=1)
+    assert stale["next"] == dict(query="changes",since=0)
     assert tool("cad_execute", api=1, doc="d1", mode="commit", baseRev=1, requestId="one",
                 **steps[0])["rev"] == 2
     assert query(cursor=page["cursor"])["error"]["code"] == "RESYNC_REQUIRED"

@@ -10448,6 +10448,12 @@
     "message": "missing argument",
     "remedy": "Supply the required field and retry."
   },
+  "cadapp://errors/PATH_NOT_GRANTED": {
+    "code": "PATH_NOT_GRANTED",
+    "guide": "cadapp://errors/PATH_NOT_GRANTED",
+    "message": "path not granted",
+    "remedy": "Choose an unused destination in an existing directory and request a fresh file grant."
+  },
   "cadapp://errors/PERMISSION_DENIED": {
     "code": "PERMISSION_DENIED",
     "guide": "cadapp://errors/PERMISSION_DENIED",
@@ -21631,6 +21637,12 @@
     "block.rename": "Tools > Rename block",
     "canvas": "Model space",
     "command.input": "Ctrl+L",
+    "connection.activity": "Review local activity",
+    "connection.clear": "Clear local activity",
+    "connection.copy": "Copy connection configuration",
+    "connection.edit": "Approve inspection and drawing edits",
+    "connection.export": "Allow one new export",
+    "connection.inspect": "Approve inspection",
     "connection.start": "Connect external tools",
     "connection.stop": "Stop automation",
     "constraint.bind": "Tools > Expression driver",
@@ -21731,6 +21743,7 @@
     "style.define": "Tools > Save annotation style",
     "ucs.activate": "Tools > Activate local coordinates",
     "ucs.define": "Tools > Define local coordinates",
+    "view.constraints": "Show sketch constraints",
     "view.construction": "View > Show construction geometry",
     "view.coordinates": "Local coordinates and scale",
     "view.define": "Tools > Save named view",

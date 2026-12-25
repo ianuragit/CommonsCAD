@@ -14,6 +14,9 @@ class Bridge : public QObject {
     Session session;
     QString credential;
     DocumentService &service;
+    QStringList recent;
+    QDeadlineTimer rateWindow;
+    int allowance = 0;
     void accept();
     void receive();
 
@@ -24,6 +27,12 @@ class Bridge : public QObject {
     void listen();
     void approve(bool edit);
     void stop();
+    QString connection() const {
+        return peer && !credential.isEmpty() && !expiry.hasExpired() ? session.id : QString{};
+    }
+    bool allowExport(const QString &id, const QString &path);
+    QStringList activity() const { return recent; }
+    void clearActivity() { recent.clear(); }
     QString endpoint() const { return server.serverName().section('/', -1); }
     bool pending() const { return peer && credential.isEmpty(); }
 };

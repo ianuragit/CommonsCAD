@@ -1041,12 +1041,32 @@ Window::Window(bool enableRecovery)
         button("connection.inspect", tr("Approve inspection"), [=] { bridge->approve(false); });
     auto write = button("connection.edit", tr("Approve inspection and drawing edits"),
                         [=] { bridge->approve(true); });
+    auto exportOnce = button("connection.export", tr("Allow one new export"), [=, this] {
+        auto id = bridge->connection();
+        if (id.isEmpty())
+            return;
+        auto path = QFileDialog::getSaveFileName(
+            this, tr("Allow this client to export the current drawing once"), "Drawing.pdf",
+            tr("New export (*.pdf *.svg *.png *.dxf)"), nullptr, QFileDialog::DontConfirmOverwrite);
+        if (!path.isEmpty() && !bridge->allowExport(id, path))
+            show(tr("Export permission unchanged. Check the connection and choose an unused PDF, "
+                    "SVG, PNG or DXF path. Only one grant can be active."));
+    });
+    button("connection.activity", tr("Review local activity"), [=] {
+        auto rows = bridge->activity();
+        show(rows.empty() ? tr("No recent requests") : rows.join("\n"));
+    });
+    button("connection.clear", tr("Clear local activity"), [=] {
+        bridge->clearActivity();
+        show(tr("No recent requests"));
+    });
     auto stop = button("connection.stop", tr("Stop automation"), [=] { bridge->stop(); });
     bridge->status = [=](QString text) {
         status->setText(text);
         badge->setText(text.section(" • ", 0, 1).left(48));
         stop->setEnabled(!bridge->endpoint().isEmpty() || bridge->pending() ||
                          text != tr("Disconnected"));
+        exportOnce->setEnabled(!bridge->connection().isEmpty());
         inspect->setEnabled(bridge->pending());
         write->setEnabled(bridge->pending());
         config->setEnabled(!bridge->endpoint().isEmpty());

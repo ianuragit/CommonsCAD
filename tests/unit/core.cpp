@@ -1075,3 +1075,41 @@ TEST_CASE(
     REQUIRE(reopened.load(before)["ok"].toBool());
     CHECK(reopened.native() == before);
 }
+
+#include "io/grant.h"
+TEST_CASE("fresh file grants expire on replacement and revocation") {
+    QTemporaryDir root;
+    REQUIRE(root.isValid());
+    auto target = root.filePath("résumé.cad2d");
+    Session client{true, false};
+    client.destination = newFileGrant(target);
+    REQUIRE(validGrant(client.destination));
+    DocumentService service;
+    Obj input{{"api", 1},         {"doc", "d1"},      {"requestId", "save"},
+              {"mode", "commit"}, {"action", "save"}, {"baseRev", 0}};
+    QFile other(target);
+    REQUIRE(other.open(QIODevice::NewOnly | QIODevice::WriteOnly));
+    REQUIRE(other.write("other") == 5);
+    other.close();
+    CHECK(newFileGrant(target).isEmpty());
+    CHECK(service.call(client, "cad_files", input)["error"].toObject()["code"] ==
+          "PATH_NOT_GRANTED");
+    REQUIRE(other.open(QIODevice::ReadOnly));
+    CHECK(other.readAll() == "other");
+    other.close();
+    client.revoke();
+    CHECK(service.call(client, "cad_files", input)["error"].toObject()["code"] ==
+          "PERMISSION_DENIED");
+#ifndef Q_OS_WIN
+    REQUIRE(QDir(root.path()).mkdir("real"));
+    auto alias = root.filePath("alias");
+    REQUIRE(QFile::link(root.filePath("real"), alias));
+    auto grant = newFileGrant(alias + "/drawing.cad2d");
+    REQUIRE(validGrant(grant));
+    REQUIRE(QFile::remove(alias));
+    REQUIRE(QFile::link(root.path(), alias));
+    CHECK(saveDrawing(service, grant, false)["ok"].toBool());
+    CHECK(QFileInfo::exists(root.filePath("real/drawing.cad2d")));
+    CHECK_FALSE(QFileInfo::exists(root.filePath("drawing.cad2d")));
+#endif
+}

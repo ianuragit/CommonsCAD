@@ -1,5 +1,6 @@
 #include "protocol.h"
 #include "automation/endpoint.h"
+#include "io/grant.h"
 #include "io/native.h"
 #include <QDeadlineTimer>
 #include <QFile>
@@ -181,11 +182,15 @@ int launch(QStringList args, bool mcp) {
         args = args.mid(0, args.size() - 4);
     }
     if (session.inspect && args.size() >= 2 && args[args.size() - 2] == "--export-new") {
-        session.exportPath = QFileInfo(args.last()).absoluteFilePath();
+        session.exportPath = newFileGrant(args.last());
+        if (session.exportPath.isEmpty())
+            return mcp ? 2 : output(error({"PATH_NOT_GRANTED", "destination"}));
         args = args.mid(0, args.size() - 2);
     }
     if (session.inspect && args.size() >= 2 && args[args.size() - 2] == "--save-new") {
-        session.destination = QFileInfo(args.last()).absoluteFilePath();
+        session.destination = newFileGrant(args.last());
+        if (session.destination.isEmpty())
+            return mcp ? 2 : output(error({"PATH_NOT_GRANTED", "destination"}));
         args = args.mid(0, args.size() - 2);
     }
     if (session.inspect && args.size() >= 2 && args[args.size() - 2] == "--open") {
@@ -214,10 +219,13 @@ int launch(QStringList args, bool mcp) {
                 args.removeAt(index);
                 units = args.takeAt(index);
             }
+            auto dest = newFileGrant(args[2]);
+            if (dest.isEmpty())
+                return output(error({"PATH_NOT_GRANTED", "destination"}));
             if (QFileInfo(args[2]).suffix().toLower() == "cad2d" && args.size() == 3)
-                session.destination = QFileInfo(args[2]).absoluteFilePath();
+                session.destination = dest;
             else
-                session.exportPath = QFileInfo(args[2]).absoluteFilePath();
+                session.exportPath = dest;
             auto reply = readDrawing(service, args[1], nullptr, units);
             if (!reply["ok"].toBool())
                 return output(reply);
