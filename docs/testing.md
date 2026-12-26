@@ -94,7 +94,7 @@ The probe reads the visible guide and configuration, starts the installed MCP si
 
 ### Native workload and accessibility evidence
 
-Run `build/release/canvas_benchmark --interactive --report interactive.jsonl` on a desktop. Each fixture loads from native storage into a new document. The test exposes a 1280 × 800 logical pixel canvas and sends 120 deterministic middle-button pan and wheel zoom events. Each timed sample must paint. The interval includes Qt repaint and window-system synchronization. Median FPS is the reciprocal of median elapsed seconds. The p95 uses nearest rank. CI retains both JSON records with the test logs. Offscreen CTest continues to time 24 image renders per fixture.
+Run `build/release/canvas_benchmark --interactive --report interactive.jsonl` on a desktop. Each fixture loads from native storage into a new document. The test requests a 1280 × 800 logical pixel canvas, fits the fixture to the actual window size recorded in the JSON and sends 120 deterministic middle-button pan and wheel zoom events. Each timed sample must paint. The interval includes Qt repaint and window-system synchronization. Median FPS is the reciprocal of median elapsed seconds. The p95 uses nearest rank. CI retains both JSON records with the test logs. Offscreen CTest continues to time 24 image renders per fixture.
 
 A17 still requires a documented 16 GB reference machine with SSD and integrated graphics. Record CPU, GPU, driver, storage, OS, display scale and refresh rate. Independently measure input through visible presentation. The 10,000-line targets are median 45 FPS or better and p95 at most 100 ms. The 100,000-line targets are a load within 15 s and median at least 20 FPS. Shared runner timing cannot close this gate.
 

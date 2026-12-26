@@ -191,3 +191,5 @@ In Edit style fields choose open, filled or tick arrowheads. The limits toleranc
 In Paper layout, load a saved sheet or name a new one. The size picker covers portrait and landscape A0–A5, Letter and Legal. Custom paper dimensions remain editable. Edit viewports sets each rectangle's paper corner, size, model center, scale, scale lock and hidden layers. Overlapping viewports are permitted. To rescale a locked view, first commit the sheet with that view unlocked and its scale unchanged. The editor validates the new sheet in preview. Apply commits it as one undoable operation.
 
 In Link geometry, choose two points and check the Entity and Other IDs. Edit point offsets accepts signed X and Y distances, length and angle in radians. Leave an unconstrained field blank. The direction is from Other to Entity. Check the preview for redundant or incompatible dimensions before applying.
+
+Save annotation style offers ISO-inspired metric and ANSI-inspired dual-unit starting points. Both are editable examples. Check values, drawing scale and project conventions before use. Neither template carries standards certification.

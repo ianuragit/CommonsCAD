@@ -269,3 +269,40 @@ for version in ("2000", "2013"):
         assert result.returncode==1 and not refused.exists()
         assert json.loads(result.stdout)["error"]["code"]=="UNSUPPORTED_ENTITY"
         print(version,"attribute placement, override and rejection of displaced labels verified")
+
+# Model-space leaders refer to MTEXT handles, including forward references.
+for version in ("2000", "2013"):
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        source = root / "leaders.dxf"
+        drawing = root / "labels.cad2d"
+        target = root / "annotations.dxf"
+        d = ezdxf.new("R"+version, units=4)
+        m = d.modelspace()
+        first = m.add_leader([(1, 1), (4, 3)], dxfattribs=dict(annotation_type=0))
+        text = m.add_mtext("BORE", dxfattribs=dict(insert=(4, 6), char_height=3))
+        first.dxf.annotation_handle = text.dxf.handle
+        second = m.add_leader([(1, 5), (4, 3)], dxfattribs=dict(annotation_type=0, annotation_handle=text.dxf.handle))
+        d.saveas(source)
+        subprocess.check_output([cli,"convert",source,drawing])
+        label, = json.loads(drawing.read_bytes())["geometry"]
+        assert label["type"] == "leader" and label["text"] == "BORE"
+        assert label["tips"] == [[1, 1], [1, 5]]
+        subprocess.check_output([cli,"convert",drawing,target,"--version",version])
+        out = ezdxf.readfile(target)
+        audit = out.audit()
+        assert not audit.errors and not audit.fixes, (audit.errors, audit.fixes)
+        shared, = out.modelspace().query("MTEXT")
+        arrows = list(out.modelspace().query("LEADER"))
+        assert len(arrows) == 2
+        for arrow, y in zip(arrows, (1,5)):
+            assert arrow.dxf.annotation_handle == shared.dxf.handle
+            assert tuple(arrow.vertices[0]) == (1, y, 0) and tuple(arrow.vertices[1]) == (4, 3, 0)
+        again = root / "reopened.cad2d"
+        subprocess.check_output([cli,"convert",target,again])
+        assert json.loads(again.read_bytes())["geometry"] == [label]
+        second.dxf.annotation_handle = "BAD"
+        d.saveas(source)
+        failed = subprocess.run([cli, "validate", source], capture_output=True)
+        assert failed.returncode == 1 and json.loads(failed.stdout)["error"]["code"] == "UNSUPPORTED_ENTITY"
+        print(version, "shared leader annotation and dangling handle rejection verified")

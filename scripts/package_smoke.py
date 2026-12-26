@@ -23,6 +23,7 @@ def clean_launch(binary, suffix, native):
             "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME", "LANG"}
     env = {k: v for k, v in os.environ.items() if k.upper() in keep}
     env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") if os.name == "nt" else "/usr/bin:/bin"
+    env["XDG_CACHE_HOME"] = str(native.parent / "cache")
     options = dict(cwd=native.parent, env=env, stdout=subprocess.PIPE)
     run(binary / ("cadapp-cli" + suffix), "validate", native, **options)
     version = "2025-06-18"

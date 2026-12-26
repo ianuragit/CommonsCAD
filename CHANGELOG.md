@@ -13,3 +13,5 @@ Added drawing tabs, file handlers, separate template identities, interior polyli
 Added line intersections with trimmed ellipses and rational splines, curve splitting, graphical dimension chains and annotation style editing. Added uniform block attribute exchange, bounded point-offset loop solving and keyboard-accessible selection and property copying. Native package checks exercise isolated CLI and MCP processes.
 
 These QA packages are for evaluation. Windows binaries lack publisher signatures. Mac apps use ad-hoc signatures and lack notarization. Minimum OS acceptance, physical display latency, printer tests and licensing review remain open. See the acceptance ledger and file format notes for scope and interchange limitations.
+
+Added categorized toolbars, shortcut assignment with collision checks, exact property filters, sheet and viewport editors, dimension limit presentation, point-offset editing and a planar LEADER subset with shared MTEXT. Unsupported leader paths and unresolved references reject the import.

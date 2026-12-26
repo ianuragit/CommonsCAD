@@ -151,7 +151,63 @@ struct Reader {
                 {"height", tags[40] * factor},
                 {"rotation", tags.value(50) * fullTurn / 360}};
     }
-    Obj entity(double factor, Obj &layers) {
+    static QByteArray handle(QByteArrayView text) {
+        require(!text.empty() && text.size() <= 16 &&
+                    std::all_of(text.begin(), text.end(),
+                                [](unsigned char c) {
+                                    return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') ||
+                                           (c >= 'a' && c <= 'f');
+                                }),
+                "DXF handle");
+        bool ok = false;
+        auto number = text.toULongLong(&ok, 16);
+        require(ok && number, "DXF handle");
+        return QByteArray::number(number, 16);
+    }
+    struct Leader {
+        QByteArray target;
+        QString layer = "0";
+        Point tip{}, end{};
+    };
+    Leader leader(double factor) {
+        next();
+        Leader data;
+        int vertices = 0;
+        QSet<int> seen;
+        while (code) {
+            if (code == 10) {
+                require(vertices < 2, "DXF leader path", "UNSUPPORTED_ENTITY");
+                double x = number(value);
+                next();
+                require(code == 20, "DXF leader Y");
+                (vertices++ ? data.end : data.tip) = Point{x * factor, number(value) * factor};
+            } else if (code == 8 || code == 340 || code == 76 || code == 3) {
+                require(!seen.contains(code), "DXF duplicate leader group");
+                seen.insert(code);
+                if (code == 340)
+                    data.target = handle(value);
+                if (code == 8)
+                    data.layer = QString::fromLatin1(value);
+                if (code == 76)
+                    require(number(value) == 2, "DXF leader vertices", "UNSUPPORTED_ENTITY");
+                if (code == 3)
+                    require(value.trimmed().compare("Standard", Qt::CaseInsensitive) == 0,
+                            "DXF leader style", "UNSUPPORTED_ENTITY");
+            } else if (code == 30 || code == 71 || code == 72 || code == 73 || code == 75 ||
+                       code == 67 || code == 60 || code == 210 || code == 220 || code == 230 ||
+                       (code >= 212 && code <= 213) || (code >= 222 && code <= 223) ||
+                       (code >= 232 && code <= 233))
+                require(number(value) == (code == 71 || code == 230 ? 1 : 0),
+                        "DXF leader style or plane", "UNSUPPORTED_ENTITY");
+            else if (code == 1001 || code == 20 || code == 77)
+                throw Failure{"UNSUPPORTED_ENTITY", "DXF leader overrides"};
+            next();
+        }
+        require(!data.target.isEmpty() && vertices == 2 && (data.end - data.tip).norm() > 1e-9,
+                "DXF leader requires two points and attached MTEXT", "UNSUPPORTED_ENTITY");
+        return data;
+    }
+    Obj entity(double factor, Obj &layers, QByteArray *textHandle = nullptr) {
         auto type = value;
         require(supportedRecord(type), "DXF entity type", "UNSUPPORTED_ENTITY");
         next();
@@ -163,7 +219,10 @@ struct Reader {
         const bool multi = type == "MTEXT";
         bool finalText = false;
         while (code != 0) {
-            if (multi && (code == 1 || code == 3)) {
+            if (multi && textHandle && code == 5) {
+                require(textHandle->isEmpty(), "DXF duplicate text handle");
+                *textHandle = handle(value);
+            } else if (multi && (code == 1 || code == 3)) {
                 require(!finalText && value.isValidUtf8() && label.size() + value.size() <= 4096,
                         "DXF MTEXT");
                 label += QString::fromUtf8(value);
@@ -398,6 +457,16 @@ Obj dxfUnsupported(const QByteArray &source) {
                     r.next();
                     continue;
                 }
+                if (section == "ENTITIES" && r.value == "LEADER") {
+                    auto candidate = r;
+                    try {
+                        candidate.leader(1);
+                        r = candidate;
+                        continue;
+                    } catch (const Failure &) {
+                        // Report the original record below, including its source handle.
+                    }
+                }
                 QByteArrayView type = "OTHER";
                 for (QByteArrayView name :
                      {"DIMENSION", "LEADER", "MULTILEADER", "HATCH", "ATTRIB", "ATTDEF", "SOLID",
@@ -512,11 +581,38 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
                     "DXF version", "UNSUPPORTED_VERSION");
             require(factor > 0, "$INSUNITS", "DXF_UNITS");
             found = true;
+            QMap<QByteArray, int> labels;
+            std::vector<Reader::Leader> arrows;
             while (r.code == 0 && r.value != "ENDSEC") {
-                require(geometry.size() < 100000, "geometry", "RESOURCE_LIMIT");
-                auto entity = r.entity(factor, layers);
+                require(geometry.size() + qsizetype(arrows.size()) < 100000, "geometry",
+                        "RESOURCE_LIMIT");
+                if (r.value == "LEADER" && version != "AC1009") {
+                    arrows.push_back(r.leader(factor));
+                    continue;
+                }
+                QByteArray handle;
+                auto entity = r.entity(factor, layers, &handle);
+                if (!handle.isEmpty()) {
+                    require(!labels.contains(handle), "DXF duplicate MTEXT handle");
+                    labels[handle] = int(geometry.size());
+                }
                 entity["id"] = identifier(geometry.size() + 1);
                 geometry.append(entity);
+            }
+            for (auto &arrow : arrows) {
+                int index = labels.value(arrow.target, -1);
+                require(index >= 0, "DXF leader target", "UNSUPPORTED_ENTITY");
+                auto label = geometry[index].toObject();
+                require(label["layer"] == arrow.layer &&
+                            (arrow.end - point(label["position"])).norm() <= tolerance(arrow.end),
+                        "DXF leader attachment", "UNSUPPORTED_ENTITY");
+                Arr tips = label.value("tips").toArray();
+                require(tips.size() < 16, "DXF leader count", "RESOURCE_LIMIT");
+                tips.append(xy(arrow.tip));
+                label["tips"] = tips;
+                label["symbol"] = "none";
+                label["type"] = "leader";
+                geometry[index] = label;
             }
         } else
             while (r.code != 0 || r.value != "ENDSEC") {
@@ -803,12 +899,15 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
                 }
                 child("SEQEND");
             }
-        } else if (auto a = std::get_if<Annotation>(&e.shape); a && a->type == "text") {
+        } else if (auto a = std::get_if<Annotation>(&e.shape); a && a->literal()) {
             auto data = annotationData(*a);
             auto style = data["style"].toObject();
             style.remove("rotation");
             auto text = QByteArray::fromStdString(a->text);
-            bool multi = text.contains('\n');
+            bool leader = a->type == "leader";
+            bool multi = leader || text.contains('\n');
+            if (leader)
+                check(a->symbol == "none" && e.id > 0, identifier(e.id), "leaderSymbol");
             check(style.empty(), identifier(e.id), "textStyle");
             check(!text.contains("%%") && !text.contains(char(92)) && !text.contains("%<") &&
                       std::all_of(text.begin(), text.end(),
@@ -821,6 +920,7 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
                 check(!text.contains('{') && !text.contains('}'), identifier(e.id),
                       "mtextFormatting");
                 text.replace("\n", "\\P");
+                int annotation = handle;
                 begin("MTEXT", "AcDbMText");
                 pair(10, a->position + rotated({0, a->height}, a->rotation));
                 number(40, a->height);
@@ -836,6 +936,23 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
                 }
                 put(1, text);
                 pair(11, rotated({1, 0}, a->rotation));
+                if (leader) {
+                    for (auto tip : a->tips) {
+                        check((tip - a->position).norm() > 1e-9, identifier(e.id), "leaderLength");
+                        begin("LEADER", "AcDbLeader");
+                        put(3, "Standard");
+                        number(71, 1);
+                        number(72, 0);
+                        number(73, 0);
+                        number(75, 0);
+                        number(76, 2);
+                        pair(10, tip);
+                        number(30, 0);
+                        pair(10, a->position);
+                        number(30, 0);
+                        put(340, QByteArray::number(annotation, 16).toUpper());
+                    }
+                }
             } else {
                 check(text.size() <= 255, identifier(e.id), "textLength");
                 begin("TEXT", "AcDbText");

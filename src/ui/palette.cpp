@@ -267,6 +267,29 @@ void Palette::populate() {
                 style->setText(compact(presetStyle(*a)));
             }
         }
+        if (id == "style.define") {
+            auto templates = new QComboBox;
+            templates->setObjectName("palette.styleTemplate");
+            templates->setAccessibleName(tr("Dimension style starting point"));
+            templates->addItem(tr("Custom style"));
+            templates->addItem(tr("ISO-inspired metric"), Obj{{"precision", 2},
+                                                              {"height", 3.5},
+                                                              {"arrow", 2.5},
+                                                              {"arrowType", "filled"},
+                                                              {"decimalSeparator", "comma"}});
+            templates->addItem(tr("ANSI-inspired dual units"), Obj{{"precision", 3},
+                                                                   {"height", 3.175},
+                                                                   {"arrow", 3.175},
+                                                                   {"arrowType", "filled"},
+                                                                   {"alternate", true}});
+            fields->insertRow(0, tr("Starting point"), templates);
+            connect(templates, &QComboBox::activated, style, [=, this](int index) {
+                if (index > 0) {
+                    style->setText(compact(templates->itemData(index).toJsonObject()));
+                    feedback->clear();
+                }
+            });
+        }
         if (!document.drafting().presets.empty()) {
             auto picker = new QComboBox;
             picker->setAccessibleName(tr("Saved annotation styles"));

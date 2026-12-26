@@ -750,6 +750,12 @@ class Ui : public QObject {
                 editor->findChild<QLineEdit *>("style.plus")->setText("0.05");
                 ok->click();
             });
+            auto presets = panel->findChild<QComboBox *>("palette.styleTemplate");
+            QVERIFY(presets && presets->count() == 3);
+            presets->activated(2);
+            QVERIFY(panel->findChild<QLineEdit *>("palette.style")->text().contains("alternate"));
+            presets->activated(1);
+            QVERIFY(panel->findChild<QLineEdit *>("palette.style")->text().contains("comma"));
             panel->findChild<QPushButton *>("palette.editStyle")->click();
             QVERIFY(panel->findChild<QLineEdit *>("palette.style")->text().contains("0.05"));
             panel->findChild<QPushButton *>("palette.apply")->click();

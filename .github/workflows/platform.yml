@@ -33,7 +33,7 @@ jobs:
         env:
           QT_SCALE_FACTOR: "1.5"
       - name: Exercise accessible controls and drawing tabs on the native Qt platform
-        run: python3 scripts/ci_check.py build/release/ui_tests accessibleControls drawings
+        run: python3 scripts/ci_check.py build/release/ui_tests accessibleControls drawings draftingShortcuts stylesAndChains paperAndOffsets
         env:
           QT_ACCESSIBILITY: "1"
           QT_SCALE_FACTOR: "1.5"

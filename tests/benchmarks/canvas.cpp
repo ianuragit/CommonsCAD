@@ -60,7 +60,6 @@ int main(int argc, char **argv) {
         auto load = timer.elapsed();
         Canvas canvas(service);
         canvas.resize(1280, 800);
-        canvas.fit();
         QImage output(canvas.size(), QImage::Format_ARGB32_Premultiplied);
         PaintCounter paints;
         canvas.installEventFilter(&paints);
@@ -73,6 +72,8 @@ int main(int argc, char **argv) {
             if (!canvas.windowHandle()->isExposed())
                 return 4;
         }
+        // A window manager may constrain the requested size to the available screen.
+        canvas.fit();
         auto draw = [&] {
             if (interactive) {
                 canvas.repaint();
@@ -82,7 +83,7 @@ int main(int argc, char **argv) {
         };
         draw();
         auto first = timer.elapsed();
-        QPointF at(640, 400);
+        QPointF at(canvas.width() * .5, canvas.height() * .5);
         std::vector<double> times;
         QMouseEvent press(QEvent::MouseButtonPress, at, at, Qt::MiddleButton, Qt::MiddleButton,
                           Qt::NoModifier);
@@ -95,7 +96,7 @@ int main(int argc, char **argv) {
                                   Qt::NoModifier, Qt::NoScrollPhase, false);
                 QApplication::sendEvent(&canvas, &event);
             } else {
-                at += QPointF(i % 6 < 3 ? 10 : -10, 3);
+                at += i % 6 < 3 ? QPointF(10, 3) : QPointF(-10, -3);
                 QMouseEvent event(QEvent::MouseMove, at, at, Qt::NoButton, Qt::MiddleButton,
                                   Qt::NoModifier);
                 QApplication::sendEvent(&canvas, &event);
