@@ -103,3 +103,9 @@ The installed UI Automation and Accessibility probes run only on disposable desk
 ### Independent curve check
 
 With SciPy installed, run `python3 tests/protocol/splines.py build/release`. A fixed seed produces 140 weighted, clamped B-splines with nonuniform knots and degrees one through seven. A vertical line crosses each monotone profile at a parameter chosen independently, including existing knots. Compare its intersection with the original and both split curves against SciPy's homogeneous B-spline evaluation within 0.0000001 mm. The standard core suite also checks contacts separated by one floating-point step at a shared endpoint.
+
+### Results by revision
+
+At ae31ca6 the installed [Windows x64](https://github.com/ianuragit/CommonsCAD/actions/runs/51916710085/job/160515881717) and [Apple Silicon](https://github.com/ianuragit/CommonsCAD/actions/runs/51916710085/job/160515705291) clients emitted successful accessibility and isolated process notices. On Windows the installed inspection session also verified the exact drawing and denied access after revocation. These results cover the tested native APIs and controls. Compatibility with individual third-party computer-use products requires separate testing.
+
+On Debian 13 x64 at 13b8c71, development, release and sanitizer configurations each passed 4,821 core assertions in 64 cases and 30 desktop tests. A separate SciPy 1.17.0 comparison of the installed CLI measured a maximum deviation of 7.47 × 10⁻¹⁴ mm or less on the fixed spline fixture. The 1280 × 800 Xvfb release run measured 79.57 and 24.43 median frames per second for 10,000 and 100,000 lines. The 10,000-line p95 to Qt sync was 15.52 ms. The larger fixture loaded in 1.226 s. These are shared-host measurements. Physical display latency remains unverified.
