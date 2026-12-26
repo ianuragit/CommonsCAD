@@ -55,6 +55,21 @@ class Canvas : public QWidget {
     void keyPressEvent(QKeyEvent *) override;
     QPointF screen(Point p) const;
     Point world(QPointF p) const;
+    // Model-space data only. Raster coordinates and overlay decisions are per frame.
+    struct DisplayItem {
+        size_t offset;
+        int lineLayer;
+        Line segment;
+    };
+    struct DisplayList {
+        QString doc;
+        int revision = -1;
+        Box region;
+        std::vector<DisplayItem> items;
+        std::vector<Layer> layers;
+        std::vector<QLineF> batch;
+    } display;
+    void prepareDisplay(Box view);
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *) override;
     void mouseMoveEvent(QMouseEvent *) override;

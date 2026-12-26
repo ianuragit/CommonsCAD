@@ -19,6 +19,39 @@ QPointF Canvas::screen(Point p) const {
 Point Canvas::world(QPointF p) const {
     return center + Point{p.x() - width() / 2., height() / 2. - p.y()} * (1 / scale);
 }
+void Canvas::prepareDisplay(Box view) {
+    const auto &model = service.model();
+    auto size = view.high - view.low;
+    auto span = display.region.high - display.region.low;
+    if (display.revision == model.revision() && display.doc == service.doc() &&
+        inside(display.region, view.low) && inside(display.region, view.high) &&
+        span.x <= size.x * 4 && span.y <= size.y * 4)
+        return;
+    // Leave room for a short pan without re-querying and sorting the same entities.
+    // Store offsets, not references into containers that history or load can replace.
+    auto margin = size * .25;
+    display.region = {view.low - margin, view.high + margin};
+    display.items.clear();
+    display.layers.clear();
+    std::map<std::string, int> layerIndex;
+    for (auto &[key, layer] : model.layers()) {
+        layerIndex[key] = int(display.layers.size());
+        display.layers.push_back(layer);
+    }
+    auto hits = model.within(display.region);
+    display.items.reserve(hits.size());
+    for (auto offset : hits) {
+        auto &entity = model.entities()[offset];
+        if (!model.visible(entity))
+            continue;
+        auto segment = std::get_if<Line>(&entity.shape);
+        display.items.push_back(
+            {offset, segment ? layerIndex.at(entity.layer) : -1, segment ? *segment : Line{}});
+    }
+    display.doc = service.doc();
+    display.revision = model.revision();
+}
+
 void Canvas::paintEvent(QPaintEvent *) {
     QPainter p(this);
     p.fillRect(rect(), background);
@@ -55,7 +88,9 @@ void Canvas::paintEvent(QPaintEvent *) {
     Box view{world({0, double(height())}), world({double(width()), 0})};
     // Batch consecutive plain lines only. Flush before a style change or an overlay
     // so entity order and individual grip/hover painting remain unchanged.
-    std::vector<QLineF> lines;
+    prepareDisplay(view);
+    auto &lines = display.batch;
+    lines.clear();
     const Layer *current = nullptr;
     auto flush = [&] {
         if (lines.empty())
@@ -67,9 +102,22 @@ void Canvas::paintEvent(QPaintEvent *) {
         lines.clear();
     };
     std::vector<std::pair<QPointF, QString>> labels;
-    for (auto offset : service.model().within(view)) {
-        const auto &e = service.model().entities()[offset];
-        if (!shown(e))
+    auto append = [&](const Layer &layer, const Line &segment) {
+        if (current != &layer) {
+            flush();
+            current = &layer;
+        }
+        lines.emplace_back(screen(segment.start), screen(segment.end));
+    };
+    const bool plain = selection.isEmpty() && hover.isEmpty() && !showConstraints;
+    for (const auto &item : display.items) {
+        if (plain && item.lineLayer >= 0) {
+            if (item.segment.bounds().overlaps(view))
+                append(display.layers[item.lineLayer], item.segment);
+            continue;
+        }
+        const auto &e = service.model().entities()[item.offset];
+        if (!construction && std::holds_alternative<Construction>(e.shape))
             continue;
         if (!bounds(e.shape).overlaps(view))
             continue;
@@ -97,12 +145,7 @@ void Canvas::paintEvent(QPaintEvent *) {
                                     terms.join(" · "));
         }
         if (auto line = std::get_if<Line>(&e.shape); line && !active && !highlighted) {
-            auto &layer = service.model().layers().at(e.layer);
-            if (current != &layer) {
-                flush();
-                current = &layer;
-            }
-            lines.emplace_back(screen(line->start), screen(line->end));
+            append(display.layers[item.lineLayer], *line);
             continue;
         }
         flush();

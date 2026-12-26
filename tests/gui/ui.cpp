@@ -506,6 +506,78 @@ class Ui : public QObject {
             c.snap = true;
         }
     }
+    void displayList() {
+        using namespace cad;
+        DocumentService d;
+        Session user{true, true};
+        Canvas canvas(d);
+        canvas.resize(640, 480);
+        canvas.changed = [] {};
+        auto render = [&] {
+            QImage frame(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+            frame.fill(Qt::transparent);
+            canvas.render(&frame);
+            return frame;
+        };
+        auto fresh = [&](std::array<double, 3> camera) {
+            Canvas other(d);
+            other.resize(canvas.size());
+            other.changed = [] {};
+            other.recall(camera);
+            QImage frame(canvas.size(), QImage::Format_ARGB32_Premultiplied);
+            frame.fill(Qt::transparent);
+            other.render(&frame);
+            return frame;
+        };
+        auto apply = [&](QString name, Obj args) {
+            return d
+                .call(user, "cad_execute",
+                      {{"api", 1},
+                       {"doc", d.doc()},
+                       {"mode", "commit"},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"command", name},
+                       {"args", args}})["ok"]
+                .toBool();
+        };
+        auto blank = d.native();
+        auto empty = render();
+        QVERIFY(apply("layer.set", {{"name", "A"}, {"visible", true}, {"locked", false}}));
+        auto style = schema("layer.style")["example"].toObject()["args"].toObject();
+        style["name"] = "A";
+        style["color"] = "#ee4400";
+        style["frozen"] = false;
+        QVERIFY(apply("layer.style", style));
+        QVERIFY(apply("draw.line", {{"start", Arr{0, 15}}, {"end", Arr{60, 45}}}));
+        auto original = render();
+        QVERIFY(original != empty);
+        QVERIFY(apply("draw.line", {{"start", Arr{0, 15}}, {"end", Arr{60, 45}}, {"layer", "A"}}));
+        auto layered = render();
+        QVERIFY(original != layered);
+        // Compare the compact path with the per-entity constraint overlay traversal.
+        canvas.showConstraints = true;
+        QCOMPARE(render(), layered);
+        canvas.showConstraints = false;
+        canvas.selection.insert("e1");
+        QVERIFY(render() != layered);
+        canvas.selection.clear();
+        QCOMPARE(render(), layered);
+        QVERIFY(apply("layer.set", {{"name", "A"}, {"visible", false}, {"locked", false}}));
+        QCOMPARE(render(), original);
+        QVERIFY(apply("draw.circle", {{"center", Arr{200, 30}}, {"radius", 10}}));
+        auto file = d.native();
+        for (auto camera :
+             {std::array<double, 3>{55, 32, 4}, {160, 40, 4}, {220, 55, 2}, {205, 30, 11}}) {
+            canvas.recall(camera);
+            QCOMPARE(render(), fresh(camera));
+        }
+        canvas.recall({40, 30, 4});
+        QVERIFY(d.load(blank)["ok"].toBool());
+        QCOMPARE(render(), empty);
+        QVERIFY(d.load(file)["ok"].toBool());
+        QCOMPARE(render(), original);
+    }
     void layerSnaps() {
         using namespace cad;
         for (int state = 0; state < 4; ++state) {
