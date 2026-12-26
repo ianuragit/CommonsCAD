@@ -1864,6 +1864,14 @@ TEST_CASE("knot insertion splits rational geometry without disturbing either par
               1e-10);
     CHECK_FALSE(splitSpline(curve, 0));
     CHECK_FALSE(splitSpline(curve, 1));
+    Spline arm{1, {{25, 2}, {30, 3}}, {5, 2}, {0, 0, 1, 1}};
+    double adjacent = std::nextafter(25., 0.);
+    Line pick{{adjacent, -10}, {adjacent, 10}};
+    auto contact = intersections({arm}, {pick});
+    REQUIRE(contact.points.size() == 1);
+    CHECK((contact.points.front() - Point{25, 2}).norm() < 1e-12);
+    CHECK(intersections({pick}, {arm}).points.size() == 1);
+    CHECK(intersections({arm}, {Line{{24.999, -10}, {24.999, 10}}}).points.empty());
     auto hits = intersect(Line{{0, 0}, {22, 0}}, curve);
     REQUIRE(hits.points.size() >= 2);
     for (auto q : hits.points)

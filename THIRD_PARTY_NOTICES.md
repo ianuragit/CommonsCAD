@@ -11,3 +11,5 @@ Optional verification uses [js-tiktoken 1.0.21](https://www.npmjs.com/package/js
 The optional stdio client test uses the unmodified [Python MCP SDK 1.29.0](https://pypi.org/project/mcp/1.29.0/) under MIT. It is excluded from packages.
 
 The CLI and local MCP executables embed the unmodified [DejaVu Sans](https://dejavu-fonts.github.io/) regular typeface for headless plots. Copyright © 2003 Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of Bitstream, Inc. DejaVu changes are in the public domain. The font license and attribution are included in `packaging/licenses/DejaVuSans.txt` in source and `licenses/DejaVuSans.txt` in application resources.
+
+The optional rational curve comparison uses [SciPy](https://scipy.org/) and [NumPy](https://numpy.org/) under their BSD licenses. Neither library is included in application packages.

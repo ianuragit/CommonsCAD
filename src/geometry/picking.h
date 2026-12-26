@@ -77,9 +77,15 @@ inline Intersection edgeIntersection(const Shape &a, const Shape &b) {
 }
 inline Intersection intersections(const std::vector<Shape> &a, const std::vector<Shape> &b) {
     Intersection result;
-    for (auto &u : a)
+    for (auto &u : a) {
+        // Knot insertion and independent evaluations can round a shared endpoint
+        // in opposite directions. Keep the narrow phase's tolerance in the cull.
+        auto box = bounds(u);
+        double pad = std::max(tolerance(box.low), tolerance(box.high));
+        box.low = box.low - Point{pad, pad};
+        box.high = box.high + Point{pad, pad};
         for (auto &v : b) {
-            if (!bounds(u).overlaps(bounds(v)))
+            if (!box.overlaps(bounds(v)))
                 continue;
             auto hit = edgeIntersection(u, v);
             result.overlap |= hit.overlap;
@@ -91,6 +97,7 @@ inline Intersection intersections(const std::vector<Shape> &a, const std::vector
                     return result;
             }
         }
+    }
     return result;
 }
 inline bool inside(Box box, Point p) {
