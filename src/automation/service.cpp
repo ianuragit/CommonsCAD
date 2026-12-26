@@ -491,8 +491,8 @@ Obj DocumentService::mutate(Session &session, QString tool, Obj input) {
                         require(table.contains(key), "preset");
                         auto style = presetStyle(*table.at(key));
                         if (name == "draw.text" || name == "draw.leader") {
-                            for (auto k :
-                                 {"precision", "alternate", "prefix", "suffix", "plus", "minus"})
+                            for (auto k : {"tolerance", "decimalSeparator", "precision",
+                                           "alternate", "prefix", "suffix", "plus", "minus"})
                                 style.remove(k);
                         }
                         auto overrides = args.value("style").toObject();

@@ -19,6 +19,8 @@ class Palette : public QDialog {
     QStringList selectedIds;
     std::function<Obj(Obj)> run;
     void populate();
+    void sheetFields(Obj rule);
+    void pointOffsets(Obj rule);
     void keyPressEvent(QKeyEvent *event) override;
     void apply(bool preview);
 

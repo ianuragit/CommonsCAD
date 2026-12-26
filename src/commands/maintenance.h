@@ -18,7 +18,8 @@ inline Obj purgeUnused(const Document &model, Patch &patch, QString kind) {
         auto style = presetStyle(a);
         style.remove("override");
         if (literal)
-            for (auto key : {"precision", "alternate", "plus", "minus", "prefix", "suffix"})
+            for (auto key : {"tolerance", "decimalSeparator", "precision", "alternate", "plus",
+                             "minus", "prefix", "suffix"})
                 style.remove(key);
         return compact(style);
     };

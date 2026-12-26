@@ -183,3 +183,11 @@ Use Link geometry with kind offset between points. For a 3–4–5 triangle, cre
 Use View → Toolbars to show Profiles, Modify, Annotation or Constraints. Set a key under Edit → Drafting shortcuts. Choose an unused F2–F12 or Ctrl+Shift with a letter (Command+Shift on Mac). Existing workspace bindings and standard editing shortcuts are reserved. Clear the field to remove a binding. The application saves these preferences across sessions.
 
 In the entity filter use exact matches such as `layer=0`, `type=line`, `color=#e6f3ff` or `linetype=continuous`. Enter selects the first visible match. Copy properties copies its displayed data.
+
+## Dimension display and paper editing
+
+In Edit style fields choose open, filled or tick arrowheads. The limits tolerance option prints nominal plus the upper deviation and nominal minus the lower deviation. Deviations are nonnegative. Decimal commas affect displayed numbers only. Measured geometry, JSON numbers and coordinate input remain unchanged. Angular deviations are in degrees. Manual overrides retain the OVR marker.
+
+In Paper layout, load a saved sheet or name a new one. The size picker covers portrait and landscape A0–A5, Letter and Legal. Custom paper dimensions remain editable. Edit viewports sets each rectangle's paper corner, size, model center, scale, scale lock and hidden layers. Overlapping viewports are permitted. To rescale a locked view, first commit the sheet with that view unlocked and its scale unchanged. The editor validates the new sheet in preview. Apply commits it as one undoable operation.
+
+In Link geometry, choose two points and check the Entity and Other IDs. Edit point offsets accepts signed X and Y distances, length and angle in radians. Leave an unconstrained field blank. The direction is from Other to Entity. Check the preview for redundant or incompatible dimensions before applying.

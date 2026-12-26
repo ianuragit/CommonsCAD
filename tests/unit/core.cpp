@@ -797,13 +797,17 @@ TEST_CASE("concave section, holes and dimension presentation are independent of 
     CHECK_FALSE(region(bracket, {1}, get, area));
     std::swap(bracket.vertices[1], bracket.vertices[4]);
     CHECK_FALSE(region(bracket, {}, get, area));
-    auto a = std::get<Annotation>(construct(
-        "annotate.dimension.rotated",
-        {{"entity", "e1"},
-         {"position", Arr{30, 20}},
-         {"axis", fullTurn / 4},
-         {"style",
-          Obj{{"override", "REF"}, {"minus", .1}, {"alternate", true}, {"precision", 2}}}}));
+    auto a = std::get<Annotation>(
+        construct("annotate.dimension.rotated", {{"entity", "e1"},
+                                                 {"position", Arr{30, 20}},
+                                                 {"axis", fullTurn / 4},
+                                                 {"style", Obj{{"override", "REF"},
+                                                               {"minus", .1},
+                                                               {"alternate", true},
+                                                               {"precision", 2},
+                                                               {"decimalSeparator", "comma"},
+                                                               {"tolerance", "limits"},
+                                                               {"arrowType", "filled"}}}}));
     bore.shape = Line{{0, 0}, {30, 40}};
     REQUIRE(updateAnnotation(a, get));
     CHECK(std::abs(a.value - 40) < 1e-10);
@@ -812,6 +816,9 @@ TEST_CASE("concave section, holes and dimension presentation are independent of 
     CHECK(b.alternate);
     CHECK(b.precision == 2);
     CHECK(b.minus == .1);
+    CHECK(b.comma);
+    CHECK(b.limits);
+    CHECK(b.arrowType == "filled");
 }
 
 TEST_CASE("a layout scale lock and invalid paper bounds protect the stored sheet") {

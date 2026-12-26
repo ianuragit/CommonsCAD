@@ -217,6 +217,10 @@ void Palette::populate() {
         if (auto buddy = qobject_cast<QLabel *>(fields->labelForField(field)))
             buddy->setBuddy(field);
     }
+    if (id == "layout.define")
+        sheetFields(props["views"].toObject());
+    if (id == "constraint.link")
+        pointOffsets(props["dimensions"].toObject());
     auto source = [this]() -> const Entity * {
         auto id = findChild<QLineEdit *>("palette.entity");
         return id ? byId(document.entities(), id->text().mid(1).toInt()) : nullptr;
@@ -280,8 +284,8 @@ void Palette::populate() {
                 } else {
                     auto data = picker->itemData(index).toJsonObject();
                     if (literal)
-                        for (auto k :
-                             {"precision", "alternate", "prefix", "suffix", "plus", "minus"})
+                        for (auto k : {"tolerance", "decimalSeparator", "precision", "alternate",
+                                       "prefix", "suffix", "plus", "minus"})
                             data.remove(k);
                     style->setText(compact(data));
                     if (id == "style.define")
@@ -309,13 +313,20 @@ void Palette::populate() {
             layout->addWidget(new QLabel(
                 tr("Leave fields blank to inherit defaults. Lengths in mm, rotation in radians.")));
             auto form = new QFormLayout;
-            layout->addLayout(form);
+            auto scroll = new QScrollArea;
+            auto contents = new QWidget;
+            contents->setLayout(form);
+            scroll->setWidgetResizable(true);
+            scroll->setWidget(contents);
+            layout->addWidget(scroll);
+            dialog.resize(480, 540);
             auto rules = definition["properties"].toObject();
             QMap<QString, QWidget *> controls;
             for (auto key : rules.keys()) {
-                if (literal && QStringList{"precision", "alternate", "plus", "minus", "prefix",
-                                           "suffix", "override"}
-                                   .contains(key))
+                if (literal &&
+                    QStringList{"tolerance", "decimalSeparator", "precision", "alternate", "plus",
+                                "minus", "prefix", "suffix", "override"}
+                        .contains(key))
                     continue;
                 if (key == "override" && id == "style.define")
                     continue;

@@ -92,6 +92,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -138,6 +153,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -289,6 +311,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -335,6 +372,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -463,6 +507,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -509,6 +568,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -636,6 +702,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -682,6 +763,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -816,6 +904,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -862,6 +965,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1003,6 +1113,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1049,6 +1174,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1183,6 +1315,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1229,6 +1376,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1356,6 +1510,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1402,6 +1571,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1529,6 +1705,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1575,6 +1766,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1702,6 +1900,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1748,6 +1961,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -1875,6 +2095,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -1921,6 +2156,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -2054,6 +2296,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -2100,6 +2357,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -2228,6 +2492,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -2274,6 +2553,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -4349,6 +4635,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -4395,6 +4696,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -4511,6 +4819,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -4557,6 +4880,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -5961,6 +6291,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -6007,6 +6352,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -7413,6 +7765,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -7459,6 +7826,13 @@
               "suffix": {
                 "maxLength": 96,
                 "minLength": 1,
+                "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
                 "type": "string"
               }
             },
@@ -10908,6 +11282,21 @@
                 "minimum": 0.001,
                 "type": "number"
               },
+              "arrowType": {
+                "enum": [
+                  "open",
+                  "filled",
+                  "tick"
+                ],
+                "type": "string"
+              },
+              "decimalSeparator": {
+                "enum": [
+                  "period",
+                  "comma"
+                ],
+                "type": "string"
+              },
               "family": {
                 "maxLength": 96,
                 "minLength": 1,
@@ -10955,6 +11344,13 @@
                 "maxLength": 96,
                 "minLength": 1,
                 "type": "string"
+              },
+              "tolerance": {
+                "enum": [
+                  "deviation",
+                  "limits"
+                ],
+                "type": "string"
               }
             },
             "required": [],
@@ -10967,7 +11363,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Name an annotation style. Supply its display settings as a JSON object. Choose this preset on a new label or dimension. Later edits to the preset leave existing labels unchanged.",
+      "instructions": "Name an annotation style. Limits show upper and lower sizes from plus and minus. Decimal separators affect display only. Choose this preset on a new label or dimension. Later edits to the preset leave existing labels unchanged.",
       "name": "style.define",
       "native": false,
       "outputSchema": {

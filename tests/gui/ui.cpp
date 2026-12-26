@@ -627,6 +627,102 @@ class Ui : public QObject {
         w.findChild<QAction *>("snap.grid")->trigger();
         pick(35, 37, 50, 20);
     }
+    void paperAndOffsets() {
+        cad::Window w;
+        w.show();
+        auto open = [&](QString id, std::function<void(QDialog *)> inspect) {
+            QTimer::singleShot(0, &w, [&w, inspect] {
+                auto dialog = w.findChild<QDialog *>("palette");
+                QVERIFY(dialog);
+                QTimer::singleShot(4000, dialog, &QDialog::reject);
+                inspect(dialog);
+            });
+            w.findChild<QAction *>(id)->trigger();
+        };
+        open("layout.define", [](QDialog *panel) {
+            auto paper = panel->findChild<QComboBox *>("palette.paperFormat");
+            QVERIFY(paper && paper->count() == 17);
+            paper->activated(paper->findText("A3 landscape"));
+            QCOMPARE(panel->findChild<QLineEdit *>("palette.paper")->text(), "[420,297]");
+            QTimer::singleShot(0, panel, [=] {
+                auto editor = panel->findChild<QDialog *>("viewports.editor");
+                QVERIFY(editor);
+                QTimer::singleShot(2000, editor, &QDialog::reject);
+                editor->findChild<QPushButton *>("viewports.add")->click();
+                auto tabs = editor->findChild<QTabWidget *>("viewports.tabs");
+                QCOMPARE(tabs->count(), 2);
+                auto page = tabs->currentWidget();
+                page->findChild<QLineEdit *>("viewport.cornerX")->setText("300");
+                auto scale = page->findChild<QLineEdit *>("viewport.scale");
+                auto ok = editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+                scale->setText("-2");
+                ok->click();
+                QVERIFY(editor->isVisible());
+                scale->setText("0.2");
+                ok->click();
+            });
+            panel->findChild<QPushButton *>("palette.viewports")->click();
+            QVERIFY(panel->findChild<QLabel *>("palette.result")->text().contains("Validated"));
+            panel->findChild<QPushButton *>("palette.apply")->click();
+        });
+        open("layout.define", [](QDialog *panel) {
+            auto picker = panel->findChild<QComboBox *>("palette.sheets");
+            QVERIFY(picker && picker->count() == 2);
+            picker->activated(1);
+            auto data = QJsonDocument::fromJson(
+                            panel->findChild<QLineEdit *>("palette.views")->text().toUtf8())
+                            .array();
+            QCOMPARE(data.size(), 2);
+            QCOMPARE(data.last().toObject()["scale"].toDouble(), .2);
+            panel->reject();
+        });
+        auto input = w.findChild<QLineEdit *>("command.input");
+        for (auto text : {"P", "2,2", "P", "0,0"}) {
+            input->setText(text);
+            QTest::keyClick(input, Qt::Key_Return);
+        }
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QCOMPARE(list->count(), 2);
+        list->selectAll();
+        open("constraint.link", [](QDialog *panel) {
+            QTimer::singleShot(0, panel, [=] {
+                auto editor = panel->findChild<QDialog *>("offsets.editor");
+                QVERIFY(editor);
+                QTimer::singleShot(2000, editor, &QDialog::reject);
+                auto ok = editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+                auto x = editor->findChild<QLineEdit *>("offset.distanceX");
+                x->setText("wrong");
+                ok->click();
+                QVERIFY(editor->isVisible());
+                x->setText("12");
+                editor->findChild<QLineEdit *>("offset.distanceY")->setText("-4");
+                ok->click();
+            });
+            panel->findChild<QPushButton *>("palette.offsets")->click();
+            auto feedback = panel->findChild<QLabel *>("palette.result")->text();
+            QVERIFY2(feedback.contains("Validated"), qPrintable(feedback));
+            panel->findChild<QPushButton *>("palette.apply")->click();
+        });
+        list->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+        auto props = w.findChild<QPlainTextEdit *>("properties");
+        QTRY_VERIFY(props->toPlainText().contains("-4"));
+        w.findChild<QAction *>("history.undo")->trigger();
+        QTRY_VERIFY(!props->toPlainText().contains("-4"));
+    }
+    void limitFormatting() {
+        cad::Annotation mark;
+        mark.value = 20;
+        mark.type = "diameter";
+        mark.plus = .025;
+        mark.minus = .05;
+        mark.precision = 1;
+        mark.comma = mark.limits = true;
+        mark.prefix = "2x ";
+        mark.suffix = " ref.";
+        QCOMPARE(cad::dimensionText(mark), QStringLiteral("2x Ø20,025 / 19,95 ref."));
+        mark.overrideText = "REF.";
+        QCOMPARE(cad::dimensionText(mark), "REF. [OVR]");
+    }
     void stylesAndChains() {
         cad::Window w;
         w.show();

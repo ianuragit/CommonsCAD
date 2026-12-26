@@ -23,10 +23,14 @@ inline void applyStyle(Annotation &a, const Obj &s) {
     a.plus = s["plus"].toDouble();
     a.minus = s["minus"].toDouble();
     a.alternate = s["alternate"].toBool();
+    a.arrowType = s.value("arrowType").toString("open").toStdString();
+    a.comma = s.value("decimalSeparator") == "comma";
+    a.limits = s.value("tolerance") == "limits";
     a.height = s["height"].toDouble(a.height);
     require(a.type != "hatch" && a.type != "centerMark", "style", "UNSUPPORTED_ENTITY");
     if (a.literal())
-        for (auto k : {"precision", "plus", "minus", "alternate", "override", "prefix", "suffix"})
+        for (auto k : {"tolerance", "decimalSeparator", "precision", "plus", "minus", "alternate",
+                       "override", "prefix", "suffix"})
             require(!s.contains(k), k);
     if (a.angular())
         require(!a.alternate, "alternate");
@@ -127,6 +131,12 @@ inline Obj annotationData(const Annotation &a) {
         s["precision"] = a.precision;
     if (a.arrow != 2.5)
         s["arrow"] = a.arrow;
+    if (a.arrowType != "open")
+        s["arrowType"] = QString::fromStdString(a.arrowType);
+    if (a.comma)
+        s["decimalSeparator"] = "comma";
+    if (a.limits)
+        s["tolerance"] = "limits";
     if (a.plus)
         s["plus"] = a.plus;
     if (a.minus)

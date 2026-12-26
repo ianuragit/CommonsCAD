@@ -396,7 +396,8 @@ struct Annotation {
     std::string family, align = "left", symbol = "none", prefix, suffix, overrideText;
     std::vector<Point> tips;
     int precision = 3;
-    bool alternate = false, mask = false;
+    bool alternate = false, mask = false, limits = false, comma = false;
+    std::string arrowType = "open";
     double rotation = 0, axis = 0, plus = 0, minus = 0, arrow = 2.5;
     double spacing = 3, angle = fullTurn / 8;
     std::string pat;

@@ -6,6 +6,42 @@
 #include <QPaintEngine>
 #include <QPainterPath>
 namespace cad {
+QString dimensionText(const Annotation &annotation) {
+    auto mark = &annotation;
+    QString text;
+    bool angle = mark->angular();
+    auto fmt = [&](double value) { return QString::number(value, 'f', mark->precision); };
+    auto deviation = [&](double v) {
+        auto rounded = fmt(v);
+        // A drafting precision of one decimal place must never widen a tolerance.
+        return rounded.toDouble() == v ? rounded
+                                       : QString::number(v, 'g', QLocale::FloatingPointShortest);
+    };
+    double value = mark->value * (angle ? 360 / fullTurn : 1);
+    QString units = angle ? QStringLiteral("°") : QString();
+    if (mark->limits && (mark->plus || mark->minus))
+        text =
+            deviation(value + mark->plus) + units + " / " + deviation(value - mark->minus) + units;
+    else {
+        text = fmt(value) + units;
+        if (mark->plus || mark->minus)
+            text += mark->plus == mark->minus
+                        ? QStringLiteral(" ±") + deviation(mark->plus)
+                        : " +" + deviation(mark->plus) + "/-" + deviation(mark->minus);
+    }
+    if (mark->type == "radius")
+        text.prepend("R");
+    if (mark->type == "diameter" || mark->type == "holeCallout")
+        text.prepend(QStringLiteral("Ø"));
+    if (mark->alternate)
+        text += " [" + fmt(mark->value / 25.4) + " in]";
+    if (mark->comma)
+        text.replace('.', ',');
+    text = QString::fromStdString(mark->prefix) + text + QString::fromStdString(mark->suffix);
+    if (!mark->overrideText.empty())
+        text = QString::fromStdString(mark->overrideText) + " [OVR]";
+    return text;
+}
 QPen layerPen(const Layer &layer, double paperScale, bool mono, const ScreenStyle &style) {
     QColor ink(QString::fromStdString(layer.color));
     if (mono || (paperScale && layer.color == "#e6f3ff"))
@@ -60,8 +96,18 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
                 return;
             v *= std::min(len * .3, mark->arrow * scale) / len;
             QPointF n(-v.y() * .25, v.x() * .25);
-            p.drawLine(from, from + v + n);
-            p.drawLine(from, from + v - n);
+            if (mark->arrowType == "filled") {
+                p.save();
+                p.setBrush(p.pen().color());
+                p.drawPolygon(QPolygonF{from, from + v + n, from + v - n});
+                p.restore();
+            } else if (mark->arrowType == "tick") {
+                auto diagonal = v * .35 + n * 1.4;
+                p.drawLine(from - diagonal, from + diagonal);
+            } else {
+                p.drawLine(from, from + v + n);
+                p.drawLine(from, from + v - n);
+            }
         };
         if (mark->orphan) {
             p.setPen(Qt::red);
@@ -184,32 +230,8 @@ void paintEntity(QPainter &p, const Document &model, const Entity &e, double sca
                 position += QPointF(h * 1.2, 0);
             }
         } else if (!mark->literal()) {
-            bool angle = mark->angular();
-            auto fmt = [&](double value) { return QString::number(value, 'f', mark->precision); };
-            text = fmt(mark->value * (angle ? 360 / fullTurn : 1));
-            if (angle)
-                text += QStringLiteral("°");
-            if (mark->type == "radius")
-                text.prepend("R");
-            if (mark->type == "diameter" || mark->type == "holeCallout")
-                text.prepend(QStringLiteral("Ø"));
-            auto deviation = [&](double v) {
-                auto rounded = fmt(v);
-                // A drafting precision of one decimal place must never widen a tolerance.
-                return rounded.toDouble() == v
-                           ? rounded
-                           : QString::number(v, 'g', QLocale::FloatingPointShortest);
-            };
-            if (mark->plus || mark->minus)
-                text += mark->plus == mark->minus
-                            ? QStringLiteral(" ±") + deviation(mark->plus)
-                            : " +" + deviation(mark->plus) + "/-" + deviation(mark->minus);
-            if (mark->alternate)
-                text += " [" + fmt(mark->value / 25.4) + " in]";
-            text =
-                QString::fromStdString(mark->prefix) + text + QString::fromStdString(mark->suffix);
-            if (!mark->overrideText.empty())
-                text = QString::fromStdString(mark->overrideText) + " [OVR]";
+            text = dimensionText(*mark);
+            const bool angle = mark->angular();
             auto a = screen(mark->a), b = screen(mark->b);
             if (mark->type == "radius" || mark->type == "diameter") {
                 p.drawLine(b, position);

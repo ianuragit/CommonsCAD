@@ -518,6 +518,9 @@ static Obj buildCommands() {
                          {"override", text()},
                          {"plus", Obj{{"type", "number"}, {"minimum", 0}, {"maximum", 1e6}}},
                          {"minus", Obj{{"type", "number"}, {"minimum", 0}, {"maximum", 1e6}}},
+                         {"arrowType", choice({"open", "filled", "tick"})},
+                         {"decimalSeparator", choice({"period", "comma"})},
+                         {"tolerance", choice({"deviation", "limits"})},
                          {"arrow", sizeRule},
                          {"height", sizeRule}});
     auto options = [&](QString id, Obj extras) {
@@ -538,7 +541,8 @@ static Obj buildCommands() {
             {{"attributes",
               arrayOf(object(attr, {"tag", "value", "height", "position", "rotation"}), 1, 32)}});
     form("style.define", "Save annotation style",
-         "Name an annotation style. Supply its display settings as a JSON object. Choose this "
+         "Name an annotation style. Limits show upper and lower sizes from plus and minus. Decimal "
+         "separators affect display only. Choose this "
          "preset on a new label or dimension. Later edits to the preset leave existing labels "
          "unchanged.",
          {{"name", text()}, {"style", style}},
