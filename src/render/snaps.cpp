@@ -121,7 +121,7 @@ Point Canvas::constrained(Point p) {
             auto guide = std::get_if<Construction>(&e.shape);
             if (guide)
                 offer("Endpoint", guide->start);
-            for (auto &edge : edges(e.shape)) {
+            for (auto &edge : intersectionEdges(e.shape)) {
                 if (auto a = std::get_if<Arc>(&edge)) {
                     offer("Endpoint", a->start());
                     offer("Endpoint", a->end());

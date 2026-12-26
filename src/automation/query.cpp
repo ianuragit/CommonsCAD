@@ -102,12 +102,24 @@ Obj DocumentService::query(Obj q) const {
                 }
                 require(count <= 4096, "parts", "RESOURCE_LIMIT");
             }
-            auto result = edges(e->shape);
+            auto result = intersectionEdges(e->shape);
             require(!result.empty(), "ids", "UNSUPPORTED_ENTITY");
             return result;
         };
         auto first = segments(ids[0]), second = segments(ids[1]);
         require(first.size() * second.size() <= 262144, "intersections", "RESOURCE_LIMIT");
+        size_t work = 0;
+        for (const auto &a : first)
+            for (const auto &b : second) {
+                if (parametric(a) || parametric(b)) {
+                    require(std::holds_alternative<Line>(a) || std::holds_alternative<Line>(b),
+                            "ids", "UNSUPPORTED_ENTITY");
+                    const auto &curve = parametric(a) ? a : b;
+                    auto spline = std::get_if<Spline>(&curve);
+                    work += spline ? spline->controls.size() : 1;
+                    require(work <= 16384, "intersections", "RESOURCE_LIMIT");
+                }
+            }
         auto hit = intersections(first, second);
         require(hit.points.size() <= 512, "ids", "RESPONSE_TOO_LARGE");
         Arr points;

@@ -1799,3 +1799,72 @@ TEST_CASE("unsupported DXF entities give bounded handle diagnostics without impo
     CHECK_FALSE(compact(reply).contains("UNTRUSTED"));
     CHECK(service.native() == before);
 }
+
+#include "geometry/curves.h"
+TEST_CASE("finite curve intersections resolve tangency, clipped sweeps and subpixel crossings") {
+    using namespace cad;
+    const double pi = std::numbers::pi;
+    Ellipse e{{12, -23}, 8, 2, pi / 3, 3 * pi / 2, pi};
+    auto x = rotated({1, 0}, e.angle), y = rotated({0, 1}, e.angle);
+    auto cut = intersect(Line{e.center - x * 20, e.center + x * 20}, e);
+    REQUIRE(cut.points.size() == 1);
+    CHECK((cut.points.front() - (e.center + x * 8)).norm() < 1e-10);
+    auto contact = e.center + x * 8;
+    CHECK(intersect(Line{contact - y * 8, contact + y * 8}, e).points.size() == 1);
+    CHECK(intersect(Line{e.center - x * 9, e.center - x * 6}, e).points.empty());
+    Spline curve{2, {{-1, 1}, {0, -1}, {1, 1}}, {1, 1, 1}, {0, 0, 0, 1, 1, 1}};
+    auto tangent = intersect(Line{{-2, 0}, {2, 0}}, curve);
+    REQUIRE(tangent.points.size() == 1);
+    CHECK(tangent.points.front().norm() < 1e-10);
+    auto pair = intersect(Line{{-2, .25}, {2, .25}}, curve);
+    REQUIRE(pair.points.size() == 2);
+    CHECK(std::abs(pair.points[0].x + .5) < 1e-10);
+    CHECK(std::abs(pair.points[1].x - .5) < 1e-10);
+    Point p = curve.at(.123);
+    CHECK(windowHit(curve, {p - Point{1e-6, 1e-6}, p + Point{1e-6, 1e-6}}, true));
+    CHECK_FALSE(windowHit(curve, {{-.02, .001}, {.02, .01}}, true));
+    Spline flat{2, {{0, 0}, {2, 0}, {4, 0}}, {1, .25, 1}, {0, 0, 0, 1, 1, 1}};
+    CHECK(intersect(Line{{1, 0}, {2, 0}}, flat).overlap);
+    CHECK_FALSE(intersect(Line{{5, 0}, {6, 0}}, flat).overlap);
+    CHECK(intersect(Line{{4, 0}, {6, 0}}, flat).points.size() == 1);
+}
+
+TEST_CASE("knot insertion splits rational geometry without disturbing either parameter interval") {
+    Spline curve{3,
+                 {{-3, 2}, {2, 8}, {10, 0}, {12, -3}, {14, 4}, {18, 1}, {20, 0}},
+                 {1, .7, 2, 3, .75, 2, 1},
+                 {2, 2, 2, 2, 3, 4, 4, 6, 6, 6, 6}};
+    REQUIRE(curve.valid());
+    for (double f : {.125, .25, .5, .875}) {
+        Entity e{1, curve};
+        auto split = editEntity(e, "modify.split", {{"fraction", f}}, {});
+        REQUIRE(split.modified);
+        REQUIRE(split.copies.size() == 1);
+        auto &first = std::get<Spline>(e.shape);
+        auto &second = std::get<Spline>(split.copies[0].shape);
+        REQUIRE(first.valid());
+        REQUIRE(second.valid());
+        for (int i = 0; i <= 32; i++) {
+            double t = i / 32.;
+            CHECK((first.at(t) - curve.at(t * f)).norm() < 1e-10);
+            CHECK((second.at(t) - curve.at(f + (1 - f) * t)).norm() < 1e-10);
+        }
+    }
+    Entity reversed{1, curve};
+    editEntity(reversed, "modify.reverse", {}, {});
+    for (int i = 0; i <= 32; ++i)
+        CHECK((std::get<Spline>(reversed.shape).at(i / 32.) - curve.at(1 - i / 32.)).norm() <
+              1e-10);
+    CHECK_FALSE(splitSpline(curve, 0));
+    CHECK_FALSE(splitSpline(curve, 1));
+    auto hits = intersect(Line{{0, 0}, {22, 0}}, curve);
+    REQUIRE(hits.points.size() >= 2);
+    for (auto q : hits.points)
+        CHECK(std::abs(q.y) < 1e-8);
+    Ellipse ellipse{{1, 2}, 8, 3, .3, 5.8, 2};
+    Entity partial{1, ellipse};
+    auto result = editEntity(partial, "modify.split", {{"fraction", .35}}, {});
+    auto &tail = std::get<Ellipse>(result.copies.at(0).shape);
+    CHECK((tail.at(tail.startAngle) - ellipse.at(6.5)).norm() < 1e-10);
+    CHECK(std::abs(tail.sweep - 1.3) < 1e-12);
+}

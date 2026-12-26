@@ -799,9 +799,13 @@ static Obj buildCommands() {
          "Change a line from its start or an arc from its initial angle. Length in mm.",
          {{"length", n}}, {{"length", 50}});
     edit("modify.reverse", "Reverse",
-         "Reverse a segment or polyline and preserve signed circular segments.", {}, {});
+         "Reverse a segment, polyline or spline. Preserve signed arcs and reflect the spline knot "
+         "sequence.",
+         {}, {});
     edit("modify.split", "Split",
-         "Split a line or arc at a fraction strictly between 0 and 1. Keep the first piece under "
+         "Split a line, arc, ellipse or spline at a parameter fraction strictly between 0 and 1. "
+         "Use a sweep fraction for arcs and ellipses or a normalized knot for splines. Keep the "
+         "first piece under "
          "the original ID.",
          {{"fraction", n}}, {{"fraction", .5}});
     edit("modify.layer", "Change layer", "Move an entity to another existing unlocked layer.",

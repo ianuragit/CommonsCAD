@@ -41,6 +41,7 @@ EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layer
     auto arc = std::get_if<Arc>(&shape);
     auto poly = std::get_if<Polyline>(&shape);
     auto spline = std::get_if<Spline>(&shape);
+    auto ellipse = std::get_if<Ellipse>(&shape);
     auto node = std::get_if<Node>(&shape);
     auto rect = std::get_if<Rectangle>(&shape);
     auto copy = [&](Shape next) {
@@ -202,10 +203,21 @@ EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layer
             line->end = line->start + (line->end - line->start) * (d / line->length());
         else
             arc->sweep = d / arc->radius;
-    } else if (name == "modify.split" && (line || arc)) {
+    } else if (name == "modify.split" && (line || arc || ellipse || spline)) {
         double f = args["fraction"].toDouble();
         require(f > 0 && f < 1, "fraction");
-        if (line) {
+        if (spline) {
+            auto halves = splitSpline(*spline, f);
+            require(halves.has_value(), "fraction", "DEGENERATE_GEOMETRY");
+            *spline = std::move(halves->first);
+            copy(std::move(halves->second));
+        } else if (ellipse) {
+            auto second = *ellipse;
+            ellipse->sweep *= f;
+            second.startAngle = positiveAngle(second.startAngle + ellipse->sweep);
+            second.sweep -= ellipse->sweep;
+            copy(second);
+        } else if (line) {
             Point p = line->start + (line->end - line->start) * f;
             copy(Line{p, line->end});
             line->end = p;
@@ -276,10 +288,18 @@ EditResult editEntity(Entity &entity, QString name, const Obj &args, const Layer
         poly->closed = args["closed"].toBool();
         if (!poly->bulges.empty())
             poly->bulges.resize(poly->count(), 0.);
-    } else if (name == "modify.reverse" && (line || poly)) {
+    } else if (name == "modify.reverse" && (line || poly || spline)) {
         if (line)
             std::swap(line->start, line->end);
-        else {
+        else if (spline) {
+            std::reverse(spline->controls.begin(), spline->controls.end());
+            std::reverse(spline->weights.begin(), spline->weights.end());
+            auto &k = spline->knots;
+            std::reverse(k.begin(), k.end());
+            double high = k.front(), low = k.back();
+            for (auto &u : k)
+                u = low + (high - u);
+        } else {
             std::reverse(poly->vertices.begin(), poly->vertices.end());
             auto &bulges = poly->bulges;
             if (!bulges.empty()) {

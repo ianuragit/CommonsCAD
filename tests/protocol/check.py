@@ -832,3 +832,29 @@ with subprocess.Popen([cli, "serve", "--stdio", *grant],
             assert any(part.get("text") == field["value"] for part in item["parts"])
     proc.stdin.close()
     assert proc.wait(timeout=5) == 0
+
+# A tangent is a single point. The two halves share that point after a split.
+with subprocess.Popen([mcp, "--stdio", "--headless", *grant],
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
+    rpc("initialize", dict(protocolVersion="2025-06-18", capabilities={},
+                           clientInfo=dict(name="curves", version="1")))
+    rpc("notifications/initialized", notify=True)
+    target = dict(doc="d1", api=1)
+    setup = [step("draw.spline", degree=2, knots=[0,0,0,1,1,1], weights=[1,1,1],
+                  controls=[[-1,1],[0,-1],[1,1]]), step("draw.line", start=[-2,0], end=[2,0])]
+    assert tool("cad_batch", **target, baseRev=0, mode="commit", requestId="profile",
+                commands=setup)["ok"]
+    def hits(a, b):
+        return tool("cad_query", **target, query="intersections", ids=[a,b])
+    assert hits("e1","e2")["data"]["points"] == [[0,0]]
+    for mode in ("preview", "commit"):
+        reply = tool("cad_execute", **target, baseRev=1, mode=mode, requestId="split",
+                     **step("modify.split", entity="e1", fraction=.5))
+        assert reply["ok"] and reply["rev"] == (1 if mode=="preview" else 2), reply
+    assert hits("e2","e3")["data"]["points"] == [[0,0]]
+    assert hits("e1","e3")["error"]["code"] == "UNSUPPORTED_ENTITY"
+    assert tool("cad_history", **target, baseRev=2, mode="commit", requestId="undo",
+                action="undo", undoId=reply["data"]["undoId"])["ok"]
+    assert hits("e1","e2")["data"]["points"] == [[0,0]]
+    proc.stdin.close()
+    assert proc.wait(timeout=5) == 0

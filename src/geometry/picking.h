@@ -1,5 +1,5 @@
 #pragma once
-#include "intersections.h"
+#include "curves.h"
 namespace cad {
 // Expand only the constituent edges, preserving signed polyline arcs as geometric loci.
 inline std::vector<Shape> edges(const Shape &shape) {
@@ -27,7 +27,32 @@ inline std::vector<Shape> edges(const Shape &shape) {
         out.push_back(shape);
     return out;
 }
+// Keep general curves out of the straight/circular topology and trim paths.
+inline bool parametric(const Shape &s) {
+    return std::holds_alternative<Spline>(s) || std::holds_alternative<Ellipse>(s);
+}
+inline std::vector<Shape> intersectionEdges(const Shape &s) {
+    if (parametric(s))
+        return {s};
+    if (auto block = std::get_if<Block>(&s); block && block->resolved) {
+        std::vector<Shape> parts;
+        for (auto &part : block->resolved->parts) {
+            auto sub = intersectionEdges(part);
+            parts.insert(parts.end(), sub.begin(), sub.end());
+        }
+        return parts;
+    }
+    return edges(s);
+}
 inline Intersection edgeIntersection(const Shape &a, const Shape &b) {
+    if (auto line = std::get_if<Line>(&a)) {
+        if (auto s = std::get_if<Spline>(&b))
+            return intersect(*line, *s);
+        if (auto e = std::get_if<Ellipse>(&b))
+            return intersect(*line, *e);
+    }
+    if (parametric(a) && std::holds_alternative<Line>(b))
+        return edgeIntersection(b, a);
     auto u = std::get_if<Arc>(&a), v = std::get_if<Arc>(&b);
     if (!u && !v)
         return intersectBasic(a, b);
@@ -87,31 +112,12 @@ inline bool windowHit(const Shape &shape, Box box, bool crossing) {
     if (auto text = std::get_if<Annotation>(&shape))
         return text->bounds().overlaps(box);
     auto window = edges(Rectangle{box.low, box.high});
-    if (auto e = std::get_if<Ellipse>(&shape)) {
-        if (inside(box, e->at(e->startAngle)))
-            return true;
-        auto local = [&](Point p) {
-            auto d = rotated(p - e->center, -e->angle);
-            return Point{d.x / e->rx, d.y / e->ry};
-        };
-        for (auto &edge : window) {
-            auto l = std::get<Line>(edge);
-            Line segment{local(l.start), local(l.end)};
-            if (segment.length() == 0)
-                continue;
-            for (auto p : intersect(segment, Circle{{}, 1}).points)
-                if (positiveAngle(std::atan2(p.y, p.x) - e->startAngle) <= e->sweep)
-                    return true;
-        }
-        return false;
-    }
-    auto curves = edges(shape);
-    if (auto spline = std::get_if<Spline>(&shape)) {
-        auto pts = spline->sampled(48);
-        for (size_t i = 1; i < pts.size(); i++)
-            if (Line segment{pts[i - 1], pts[i]}; segment.valid())
-                curves.emplace_back(segment);
-    }
+    if (auto ellipse = std::get_if<Ellipse>(&shape);
+        ellipse && inside(box, ellipse->at(ellipse->startAngle)))
+        return true;
+    if (auto spline = std::get_if<Spline>(&shape); spline && inside(box, spline->controls.front()))
+        return true;
+    auto curves = intersectionEdges(shape);
     for (auto &u : curves) {
         if (auto l = std::get_if<Line>(&u); l && inside(box, l->start))
             return true;

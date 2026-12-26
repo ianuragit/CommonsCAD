@@ -9893,7 +9893,7 @@
       "version": 1
     },
     "modify.reverse": {
-      "effect": "Reverse a segment or polyline and preserve signed circular segments.",
+      "effect": "Reverse a segment, polyline or spline. Preserve signed arcs and reflect the spline knot sequence.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -9947,7 +9947,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Reverse a segment or polyline and preserve signed circular segments.",
+      "instructions": "Reverse a segment, polyline or spline. Preserve signed arcs and reflect the spline knot sequence.",
       "name": "modify.reverse",
       "native": false,
       "outputSchema": {
@@ -10171,7 +10171,7 @@
       "version": 1
     },
     "modify.split": {
-      "effect": "Split a line or arc at a fraction strictly between 0 and 1. Keep the first piece under the original ID.",
+      "effect": "Split a line, arc, ellipse or spline at a parameter fraction strictly between 0 and 1. Use a sweep fraction for arcs and ellipses or a normalized knot for splines. Keep the first piece under the original ID.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -10232,7 +10232,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Split a line or arc at a fraction strictly between 0 and 1. Keep the first piece under the original ID.",
+      "instructions": "Split a line, arc, ellipse or spline at a parameter fraction strictly between 0 and 1. Use a sweep fraction for arcs and ellipses or a normalized knot for splines. Keep the first piece under the original ID.",
       "name": "modify.split",
       "native": false,
       "outputSchema": {
