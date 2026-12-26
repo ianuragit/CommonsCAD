@@ -173,7 +173,14 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     search->setObjectName("entities.filter");
     search->setPlaceholderText(tr("Filter by ID or type"));
     search->setAccessibleName(tr("Filter entities"));
-    rows->addWidget(search);
+    auto findRow = new QHBoxLayout;
+    rows->addLayout(findRow);
+    findRow->addWidget(search, 1);
+    auto selectFirst = new QPushButton(tr("Select first"));
+    selectFirst->setObjectName("entities.first");
+    selectFirst->setAccessibleName(tr("Select first result"));
+    selectFirst->setToolTip(tr("Select the first matching entity (Enter in the filter)"));
+    findRow->addWidget(selectFirst);
     auto counter = new QLabel;
     counter->setObjectName("entities.count");
     counter->setWordWrap(true);
@@ -191,7 +198,16 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     props->setObjectName("properties");
     props->setAccessibleName(tr("Exact geometry in millimetres"));
     props->setMaximumHeight(180);
+    props->setTabChangesFocus(true);
     rows->addWidget(props);
+    auto copyProps = new QPushButton(tr("Copy properties"));
+    copyProps->setObjectName("properties.copy");
+    copyProps->setAccessibleName(copyProps->text());
+    rows->addWidget(copyProps);
+    connect(copyProps, &QPushButton::clicked, this, [props] {
+        if (!props->toPlainText().isEmpty())
+            QApplication::clipboard()->setText(props->toPlainText());
+    });
     auto bridge = new Bridge(service, this);
     auto refresh = [=, this] {
         auto active = layers->currentText();
@@ -277,6 +293,8 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
             props->setPlainText(tr("%1 selected\nLayer %2\nType %3")
                                     .arg(valid.size())
                                     .arg(layerSummary, typeSummary));
+        copyProps->setEnabled(!valid.isEmpty());
+        selectFirst->setEnabled(list->count() > 0);
         auto snapshot = canvas->state();
         snapshot["layer"] = layers->currentText();
         if (!lastError.empty())
@@ -557,11 +575,10 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         search->setFocus();
         search->selectAll();
     });
-    connect(search, &QLineEdit::returnPressed, this, [=] {
-        if (list->count()) {
-            list->setCurrentRow(0);
-            list->setFocus();
-        }
+    connect(search, &QLineEdit::returnPressed, selectFirst, &QPushButton::click);
+    connect(selectFirst, &QPushButton::clicked, this, [list] {
+        list->setCurrentRow(0, QItemSelectionModel::ClearAndSelect);
+        list->setFocus();
     });
     canvas->changed = refresh;
     connect(layers, &QComboBox::activated, this, refresh);

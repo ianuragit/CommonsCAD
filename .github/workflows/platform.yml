@@ -37,6 +37,8 @@ jobs:
         env:
           QT_ACCESSIBILITY: "1"
           QT_SCALE_FACTOR: "1.5"
+      - name: Measure native repaint and event processing
+        run: python3 scripts/ci_check.py build/release/canvas_benchmark --interactive --report build/release/Testing/Temporary/interactive.jsonl
       - run: cmake --install build/release
       - run: npm ci --prefix tests/benchmarks --ignore-scripts --no-audit --no-fund
       - run: python3 scripts/ci_check.py python3 scripts/package.py ${{ inputs.target }}

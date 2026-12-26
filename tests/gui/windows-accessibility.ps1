@@ -40,6 +40,16 @@ function Invoke-DrawingButton([string]$Label) {
     throw "No enabled control named $Label"
 }
 
+function Copy-DrawingText([string]$Label, [string]$Expected) {
+    Invoke-DrawingButton $Label
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        Start-Sleep -Milliseconds 100
+        $text = Get-Clipboard -Raw -ErrorAction SilentlyContinue
+        if ($text -and $text.Contains($Expected)) { return $text }
+    }
+    throw "Expected clipboard text from $Label was not received"
+}
+
 function Read-DrawingReply([int]$Id) {
     $line = $bridge.StandardOutput.ReadLineAsync()
     if (-not $line.Wait(10000)) { throw 'Timed out waiting for the installed bridge' }
@@ -99,7 +109,10 @@ try {
     }
     # Drive the desktop through UIA while the bridge remains read-only.
     # Verify a cancelled first corner created nothing, then inspect the live result.
-    foreach ($entry in 'REC', '0,0', 'cancel', 'REC', '0,0', '@100,50') {
+    $null = Copy-DrawingText 'Copy guide' 'cad_session'
+    Invoke-DrawingButton 'Rectangle'
+    $null = Copy-DrawingText 'Copy tool state' 'Corner x,y'
+    foreach ($entry in 'bad', '0,0', 'cancel', 'REC', '0,0', '@100,50') {
         if ($entry -eq 'cancel') {
             Invoke-DrawingButton 'Cancel active tool'
             Start-Sleep -Milliseconds 350
@@ -112,6 +125,8 @@ try {
             Start-Sleep -Milliseconds 75
         }
         if ($pattern.Current.Value) { throw 'Command input was not submitted' }
+        if ($entry -eq 'bad') { $null = Copy-DrawingText 'Copy error details' 'INVALID_ARGUMENT' }
+        if ($entry -eq '0,0') { $null = Copy-DrawingText 'Copy tool state' 'End x,y' }
     }
     $bridge.StandardInput.WriteLine('{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"cad_query","arguments":{"doc":"d1","api":1,"query":"entities","ids":["e1"]}}}')
     $view = (Read-DrawingReply 10).structuredContent
@@ -119,6 +134,16 @@ try {
     if ($view.rev -ne 1 -or $shape.type -ne 'rectangle' -or $shape.min[0] -ne 0 -or
             $shape.min[1] -ne 0 -or $shape.max[0] -ne 100 -or $shape.max[1] -ne 50) {
         throw 'UI Automation rectangle differs from live MCP geometry'
+    }
+    $filterName = [System.Windows.Automation.PropertyCondition]::new(
+        [System.Windows.Automation.AutomationElement]::NameProperty, 'Filter entities')
+    $search = $window.FindFirst($scope, $filterName)
+    $search.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('e1')
+    Invoke-DrawingButton 'Select first result'
+    $props = Copy-DrawingText 'Copy properties' 'rectangle' | ConvertFrom-Json
+    if ($props.id -ne 'e1' -or $props.min[0] -ne 0 -or $props.min[1] -ne 0 -or
+            $props.max[0] -ne 100 -or $props.max[1] -ne 50) {
+        throw 'Selected properties differ from live MCP geometry'
     }
     Invoke-DrawingButton 'Stop automation'
     for ($attempt = 0; $attempt -lt 50; $attempt++) {

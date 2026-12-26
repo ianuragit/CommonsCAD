@@ -9,11 +9,61 @@ import subprocess
 import sys
 import tempfile
 import time
+import threading
 import zipfile
 
 
 def run(*args, **options):
     return subprocess.run(args, check=True, timeout=120, **options)
+
+
+def clean_launch(binary, suffix, native):
+    # No paths to Qt, build tools, SDKs or provider settings. Use absolute executable paths.
+    keep = {"SYSTEMROOT", "WINDIR", "SYSTEMDRIVE", "COMSPEC", "TMP", "TEMP", "TMPDIR",
+            "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME", "LANG"}
+    env = {k: v for k, v in os.environ.items() if k.upper() in keep}
+    env["PATH"] = str(Path(os.environ["SystemRoot"]) / "System32") if os.name == "nt" else "/usr/bin:/bin"
+    options = dict(cwd=native.parent, env=env, stdout=subprocess.PIPE)
+    run(binary / ("cadapp-cli" + suffix), "validate", native, **options)
+    version = "2025-06-18"
+    with subprocess.Popen([binary / ("cadapp-mcp" + suffix), "--stdio", "--headless", "--open",
+                           native, "--workspace", "memory", "--allow", "inspect"],
+                          stdin=subprocess.PIPE, **options) as bridge:
+        def rpc(method, sequence=None, **params):
+            request = dict(jsonrpc="2.0", method=method, params=params)
+            if sequence is not None:
+                request["id"] = sequence
+            bridge.stdin.write(json.dumps(request).encode() + b"\n")
+            bridge.stdin.flush()
+            if sequence is not None:
+                reply = json.loads(bridge.stdout.readline())
+                if reply["jsonrpc"] != "2.0" or reply["id"] != sequence:
+                    raise RuntimeError("Unexpected installed bridge response")
+                return reply["result"]
+
+        watchdog = threading.Timer(60, bridge.kill)
+        watchdog.start()
+        try:
+            init = rpc("initialize", 1, protocolVersion=version, capabilities={},
+                       clientInfo=dict(name="packaged", version="1"))
+            if init["protocolVersion"] != version:
+                raise RuntimeError("Installed bridge negotiation failed")
+            rpc("notifications/initialized")
+            session = rpc("tools/call", 2, name="cad_session", arguments={})["structuredContent"]
+            query = dict(api=1, doc=session["doc"], query="entities", ids=["e1"])
+            view = rpc("tools/call", 3, name="cad_query", arguments=query)["structuredContent"]
+            bridge.stdin.close()
+            if bridge.wait(timeout=10) or bridge.stdout.read():
+                raise RuntimeError("Unexpected terminal output or exit status")
+        finally:
+            if bridge.poll() is None:
+                bridge.kill()
+            watchdog.cancel()
+    shape, = view["data"]["items"]
+    if (session["doc"] != view["doc"] or not session["data"]["inspect"] or session["data"]["edit"] or
+            shape["type"] != "rectangle" or shape["min"] != [0, 0] or shape["max"] != [100, 60]):
+        raise RuntimeError("Isolated bridge failed to inspect the installed CLI drawing")
+    print("::notice::Installed CLI and inspection-only MCP passed with system PATH")
 
 
 def verify(root, manifest=None):
@@ -50,7 +100,7 @@ def verify(root, manifest=None):
         pdf = native.with_suffix(".pdf")
         run(cli, "run", resources / "examples/dimensioned-plate.json", "--json",
             "--save-new", native, "--workspace", "memory", "--allow", "inspect,edit")
-        run(cli, "validate", native)
+        clean_launch(binary, suffix, native)
         run(binary / ("cadapp" + suffix), "--smoke", "-platform", "offscreen", native, resources / "examples/Bracket.cad2d")
         run(cli, "convert", native, pdf)
         if len(json.loads(native.read_bytes())["geometry"]) != 10 or not pdf.read_bytes().startswith(b"%PDF"):
@@ -73,6 +123,8 @@ def check_accessibility(app):
                 raise RuntimeError("The installed application terminated early")
             if result.returncode != 77 or sys.platform != "darwin":
                 result.check_returncode()
+                print("::notice::Installed native accessibility client passed guide, drawing, "
+                      "error recovery, selection and clipboard verification")
         finally:
             gui.terminate()
             gui.wait(timeout=10)

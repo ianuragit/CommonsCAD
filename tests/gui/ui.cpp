@@ -124,8 +124,22 @@ class Ui : public QObject {
             QTest::keyClick(input, Qt::Key_Return);
         }
         QCOMPARE(list->count(), 1);
-        list->setCurrentRow(0);
+        auto filter = w.findChild<QLineEdit *>("entities.filter");
+        auto selectFirst = w.findChild<QPushButton *>("entities.first");
+        auto copy = w.findChild<QPushButton *>("properties.copy");
+        QVERIFY(filter && selectFirst && copy);
+        filter->setText("e2");
+        QVERIFY(!selectFirst->isEnabled() && !copy->isEnabled());
+        filter->setText("e1");
+        press(selectFirst);
         QTRY_VERIFY(props->toPlainText().contains("e1"));
+        QVERIFY(copy->isEnabled());
+        press(copy);
+        QTRY_COMPARE(QApplication::clipboard()->text(), props->toPlainText());
+        press(w.findChild<QPushButton *>("guide.copy"));
+        QTRY_COMPARE(QApplication::clipboard()->text(), cad::guide());
+        QTest::keyClick(&w, Qt::Key_F1);
+        QTRY_VERIFY(help->toPlainText().contains("Select an entity"));
         auto sketch = w.findChild<QAction *>("inspect.component");
         QVERIFY(sketch);
         sketch->trigger();
