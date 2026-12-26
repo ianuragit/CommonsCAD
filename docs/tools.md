@@ -177,3 +177,9 @@ For a continued or baseline dimension select one polyline first. In the command 
 ## Point loops
 
 Use Link geometry with kind offset between points. For a 3–4–5 triangle, create points near (0,0), (5,1) and (5,4). Fix the first point. In one batch constrain the second relative to the first with length 4 and distanceY 0, the third relative to the second with length 3, and the first relative to the third with length 5. The positive branch converges near (4,0) and (4,3). Query component from any member to check the remaining freedoms. A closed point component reports cyclic true and uses its lowest loop ID as the representative. Avoid near-collinear starting positions. To recover from a singular solve, remove a dependent driver or adjust the initial points before closing the loop.
+
+## Desktop tool access
+
+Use View → Toolbars to show Profiles, Modify, Annotation or Constraints. Set a key under Edit → Drafting shortcuts. Choose an unused F2–F12 or Ctrl+Shift with a letter (Command+Shift on Mac). Existing workspace bindings and standard editing shortcuts are reserved. Clear the field to remove a binding. The application saves these preferences across sessions.
+
+In the entity filter use exact matches such as `layer=0`, `type=line`, `color=#e6f3ff` or `linetype=continuous`. Enter selects the first visible match. Copy properties copies its displayed data.

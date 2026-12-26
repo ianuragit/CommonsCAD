@@ -128,6 +128,12 @@ class Ui : public QObject {
         auto selectFirst = w.findChild<QPushButton *>("entities.first");
         auto copy = w.findChild<QPushButton *>("properties.copy");
         QVERIFY(filter && selectFirst && copy);
+        for (auto expr : {"type=LINE", "layer=0", "color=#e6f3ff", "linetype=continuous"}) {
+            filter->setText(expr);
+            QCOMPARE(list->count(), 1);
+        }
+        filter->setText("type=lin");
+        QCOMPARE(list->count(), 0);
         filter->setText("e2");
         QVERIFY(!selectFirst->isEnabled() && !copy->isEnabled());
         filter->setText("e1");
@@ -138,6 +144,8 @@ class Ui : public QObject {
         QTRY_COMPARE(QApplication::clipboard()->text(), props->toPlainText());
         press(w.findChild<QPushButton *>("guide.copy"));
         QTRY_COMPARE(QApplication::clipboard()->text(), cad::guide());
+        w.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&w));
         QTest::keyClick(&w, Qt::Key_F1);
         QTRY_VERIFY(help->toPlainText().contains("Select an entity"));
         auto sketch = w.findChild<QAction *>("inspect.component");
@@ -151,6 +159,35 @@ class Ui : public QObject {
         auto contents = QAccessible::queryAccessibleInterface(help)->textInterface();
         QVERIFY(contents);
         QVERIFY(contents->text(0, contents->characterCount()).contains("e1"));
+    }
+    void draftingShortcuts() {
+        cad::Window w;
+        auto action = w.findChild<QAction *>("draw.rectangle");
+        QVERIFY(action);
+        auto modify = w.findChild<QToolBar *>("tools.modify");
+        QVERIFY(modify && modify->isHidden());
+        modify->toggleViewAction()->trigger();
+        QVERIFY(!modify->isHidden());
+        QVERIFY(modify->findChild<QWidget *>("tool.modify.trim"));
+        QTimer::singleShot(0, &w, [&] {
+            auto panel = w.findChild<QDialog *>("shortcuts.editor");
+            QTimer::singleShot(3000, panel, &QDialog::reject);
+            auto tools = panel->findChild<QComboBox *>("shortcuts.command");
+            auto key = panel->findChild<QKeySequenceEdit *>("shortcuts.key");
+            auto ok = panel->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+            tools->setCurrentIndex(tools->findData("draw.rectangle"));
+            for (QKeySequence bad : {QKeySequence(Qt::Key_A), QKeySequence(Qt::Key_F3),
+                                     QKeySequence("Ctrl+Shift+E")}) {
+                key->setKeySequence(bad);
+                ok->click();
+                QVERIFY(panel->isVisible());
+                QVERIFY(action->shortcut().isEmpty());
+            }
+            key->setKeySequence(QKeySequence(Qt::Key_F7));
+            ok->click();
+        });
+        w.findChild<QAction *>("shortcuts.edit")->trigger();
+        QCOMPARE(action->shortcut(), QKeySequence(Qt::Key_F7));
     }
     void trackpadNavigation() {
         using namespace cad;

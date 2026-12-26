@@ -5,6 +5,7 @@
 #include "io/native.h"
 #include "palette.h"
 #include "render/canvas.h"
+#include "shortcuts.h"
 #include <QPrintDialog>
 #include <QPrintPreviewWidget>
 #include <QPrinter>
@@ -171,7 +172,10 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     heading(rows, tr("Selection"));
     auto search = new QLineEdit;
     search->setObjectName("entities.filter");
-    search->setPlaceholderText(tr("Filter by ID or type"));
+    search->setPlaceholderText(tr("ID, type or layer"));
+    search->setAccessibleDescription(tr("Enter an ID, search for text or use layer=, type=, color= "
+                                        "or linetype= for an exact match."));
+    search->setToolTip(search->accessibleDescription());
     search->setAccessibleName(tr("Filter entities"));
     auto findRow = new QHBoxLayout;
     rows->addLayout(findRow);
@@ -244,6 +248,10 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         QSet<QString> valid;
         QString layerSummary, typeSummary;
         auto filter = search->text().trimmed();
+        auto field = filter.section('=', 0, 0).toLower();
+        auto value = filter.section('=', 1).trimmed();
+        if (!filter.contains('='))
+            field.clear();
         bool exact = false;
         int number = filter.mid(1).toInt(&exact);
         exact = exact && filter.toLower() == identifier(number);
@@ -269,10 +277,23 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
                 valid.insert(id);
             }
             auto &appearance = service.model().layers().at(e.layer);
-            auto searchable =
-                label + " " + QString::fromStdString(appearance.color + " " + appearance.pattern);
-            if (exact ? number != e.id : !searchable.contains(filter, Qt::CaseInsensitive))
-                continue;
+            if (!filter.isEmpty()) {
+                auto matchesField = [&](const QString &actual) {
+                    return actual.compare(value, Qt::CaseInsensitive) == 0;
+                };
+                bool include =
+                    exact              ? number == e.id
+                    : field == "type"  ? matchesField(kind(e.shape))
+                    : field == "layer" ? matchesField(QString::fromStdString(e.layer))
+                    : field == "color" ? matchesField(QString::fromStdString(appearance.color))
+                    : field == "linetype"
+                        ? matchesField(QString::fromStdString(appearance.pattern))
+                        : (label + " " +
+                           QString::fromStdString(appearance.color + " " + appearance.pattern))
+                              .contains(filter, Qt::CaseInsensitive);
+                if (!include)
+                    continue;
+            }
             if (++matches > maxRows)
                 continue;
             auto item = new QListWidgetItem(label, list);
@@ -1185,6 +1206,21 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
     library->setShortcut(QKeySequence("Ctrl+Shift+B"));
     connect(library, &QAction::triggered, this, [=] { openPalette("block.define"); });
     auto advanced = menuBar()->addMenu(tr("&Tools"));
+    auto palettes = view->addMenu(tr("Toolbars"));
+    palettes->addAction(bar->toggleViewAction());
+    QMap<QString, QToolBar *> categories;
+    for (auto key :
+         {QString("draw"), QString("modify"), QString("annotate"), QString("constraint")}) {
+        auto section = addToolBar(key == "draw"       ? tr("Profiles")
+                                  : key == "modify"   ? tr("Modify")
+                                  : key == "annotate" ? tr("Annotation")
+                                                      : tr("Constraints"));
+        section->setObjectName("tools." + key);
+        section->setAccessibleName(section->windowTitle());
+        section->hide();
+        palettes->addAction(section->toggleViewAction());
+        categories[key] = section;
+    }
     for (auto cmd : commands().keys()) {
         auto rule = schema(cmd);
         if (!rule.contains("form"))
@@ -1192,6 +1228,13 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         auto a = advanced->addAction(rule["form"].toString());
         a->setObjectName(cmd);
         a->setToolTip(rule["instructions"].toString());
+        if (auto section = categories.value(cmd.section('.', 0, 0))) {
+            section->addAction(a);
+            auto button = section->widgetForAction(a);
+            button->setObjectName("tool." + cmd);
+            button->setAccessibleName(a->text());
+            button->setFocusPolicy(Qt::StrongFocus);
+        }
         connect(a, &QAction::triggered, this, [=] { openPalette(cmd); });
     }
     for (auto cmd : commands().keys()) {
@@ -1422,6 +1465,7 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         write->setEnabled(bridge->pending());
         config->setEnabled(!bridge->endpoint().isEmpty());
     };
+    installShortcuts(*this, *edit, enableRecovery);
     bridge->edited = refresh;
     bridge->stop();
     refresh();
@@ -1438,6 +1482,9 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
         auto reset = view->addAction(tr("Reset workspace"));
         reset->setObjectName("view.reset");
         connect(reset, &QAction::triggered, this, [=, this] {
+            for (auto section : categories)
+                section->hide();
+            bar->show();
             for (auto panel : {listDock, dock}) {
                 panel->setFloating(false);
                 addDockWidget(panel == dock ? Qt::RightDockWidgetArea : Qt::LeftDockWidgetArea,
