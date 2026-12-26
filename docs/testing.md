@@ -111,3 +111,19 @@ At ae31ca6 the installed [Windows x64](https://github.com/ianuragit/CommonsCAD/a
 On Debian 13 x64 at 13b8c71, development, release and sanitizer configurations each passed 4,821 core assertions in 64 cases and 30 desktop tests. A separate SciPy 1.17.0 comparison of the installed CLI measured a maximum deviation of 7.47 × 10⁻¹⁴ mm or less on the fixed spline fixture. The 1280 × 800 Xvfb release run measured 79.57 and 24.43 median frames per second for 10,000 and 100,000 lines. The 10,000-line p95 to Qt sync was 15.52 ms. The larger fixture loaded in 1.226 s. These are shared-host measurements. Physical display latency remains unverified.
 
 [Run 51917437944](https://github.com/ianuragit/CommonsCAD/actions/runs/51917437944) passed all seven checks at 3e2df11. The three separate installed jobs each reported successful native accessibility and isolated process checks. Before viewport caching, median FPS on 10,000 and 100,000 lines was 56.61 and 16.80 on Windows Server 2022 x64, 100.92 and 28.90 on Apple Silicon, and 33.08 and 13.28 on Intel Mac. Shared CPU, desktop size and compositor differences limit comparison. A17 stays open.
+
+### Unsigned QA build
+
+The [seven checks on e1cba0a](https://github.com/ianuragit/CommonsCAD/actions/runs/51919069466) and all eight jobs in the [v0.0.1-qa.1 workflow](https://github.com/ianuragit/CommonsCAD/actions/runs/51920700832) passed. The tag references e1cba0a. Each workflow used separate installed-package runners for Windows Server 2022 x64, macOS 15.8 Apple Silicon and macOS 15.8 Intel. The native accessibility and system-only PATH probes reported success on each. The local development, release and sanitizer builds each passed 4,821 core assertions and 31 desktop tests, including comparisons of cached views with freshly painted frames.
+
+All nine files were downloaded from the unpublished draft. Each size and SHA-256 digest matched the uploaded asset metadata. SHA256SUMS.txt verified the installer, portable ZIP, two DMGs, three runtime inventories and dependency notices. The portable ZIP matched all 78 entries in its inventory. Each Mac inventory contains 68 files. The notes matched CHANGELOG.md and the notices matched THIRD_PARTY_NOTICES.md. Windows packages have no publisher signature. The Mac bundles use ad-hoc signatures. A19 covers the test release workflow only.
+
+Median FPS for 10,000 and 100,000 lines on independent shared machines follows. The last two columns are from the tag run.
+
+| Platform | PR 10k / 100k FPS | QA 10k / 100k FPS | QA 10k p95 to Qt sync | QA 100k load |
+|---|---:|---:|---:|---:|
+| Windows x64 | 71.20 / 28.95 | 62.87 / 21.39 | 18.39 ms | 2.029 s |
+| Mac arm64 | 119.05 / 33.34 | 86.86 / 30.32 | 38.40 ms | 1.235 s |
+| Mac x64 | 25.94 / 11.95 | 29.26 / 11.50 | 46.49 ms | 3.384 s |
+
+These measurements use the actual window size reported by the benchmark. They are useful for regression monitoring only. Intel Mac FPS was below both targets. The specified reference machine and input-to-presentation latency are still required for A17.
