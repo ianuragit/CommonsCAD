@@ -1,5 +1,6 @@
 #include "network.h"
 #include "constraints.h"
+#include "constraints/loops.h"
 namespace cad {
 sketch::Relation relation(int source, const Obj &args) {
     sketch::Relation result{source, args["kind"].toString().toStdString()};
@@ -97,7 +98,49 @@ void solveNetwork(const sketch::Network &net, const Lookup &lookup,
             checkDrivers(e, true);
             store(std::move(e));
         }
-        for (auto id : sketch::order(net)) {
+        // A functional graph consists of trees and at most one cycle
+        // per connected component. Solve the cycle before its followers.
+        auto forest = net;
+        std::set<int> visited;
+        for (auto &[start, _] : net.links) {
+            std::vector<int> path;
+            int current = start;
+            while (net.links.contains(current) && visited.insert(current).second) {
+                path.push_back(current);
+                current = net.links.at(current).source;
+            }
+            auto loop = std::find(path.begin(), path.end(), current);
+            if (loop == path.end())
+                continue;
+            std::vector<int> ids(loop, path.end());
+            require(ids.size() <= 32, identifier(current), "RESOURCE_LIMIT");
+            std::vector<sketch::LoopPoint> points;
+            std::vector<Drivers> dimensions;
+            for (int id : ids) {
+                auto e = fetch(id);
+                auto point = std::get_if<Node>(&e.shape);
+                auto &link = net.links.at(id);
+                if (!point || link.kind != "offset")
+                    throw sketch::DependencyCycle{};
+                points.push_back(
+                    {point->position, e.drivers.contains("fixed") || e.drivers.contains("anchor")});
+                dimensions.push_back(link.dimensions);
+                forest.links.erase(id);
+            }
+            auto result = sketch::solveLoop(points, dimensions);
+            auto field = identifier(ids[result.entity]);
+            require(result.status != sketch::Status::redundant, field, "REDUNDANT_CONSTRAINT");
+            require(result.status == sketch::Status::valid, field, "CONSTRAINT_CONFLICT");
+            for (size_t i = 0; i < ids.size(); ++i) {
+                auto e = fetch(ids[i]);
+                auto &q = std::get<Node>(e.shape).position;
+                if (q.x == points[i].position.x && q.y == points[i].position.y)
+                    continue;
+                q = points[i].position;
+                store(std::move(e));
+            }
+        }
+        for (auto id : sketch::order(forest)) {
             auto &link = net.links.at(id);
             auto e = fetch(id);
             auto source = fetch(link.source);

@@ -1149,7 +1149,7 @@ Window::Window(bool enableRecovery, bool checkSnapshots)
                 return reply;
             },
             initial, layerData(service.model().layers()).value(layers->currentText()).toObject(),
-            ids);
+            ids, service.model());
         if (initial == "view.define") {
             auto current = canvas->state();
             dialog.findChild<QLineEdit *>("palette.center")

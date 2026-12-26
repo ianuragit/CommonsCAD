@@ -227,3 +227,45 @@ with tempfile.TemporaryDirectory() as folder:
         assert details["unsupportedRecords"] == 2 and details["imported"] == 0
         assert [r["handle"] for r in details["examples"]] == [hatch.dxf.handle, leader.dxf.handle]
     print("Unsupported DXF record counts and source handles verified")
+# Preserve the definition-local anchor and the transformed, per-insert label.
+for version in ("2000", "2013"):
+    with tempfile.TemporaryDirectory() as folder:
+        root=Path(folder)
+        source=root/"in.dxf"
+        native=root/"fixture.cad2d"
+        target=root/"roundtrip.dxf"
+        doc=ezdxf.new("R"+version, units=4)
+        block=doc.blocks.new("Valve", base_point=(3,4))
+        block.add_circle((3,4), 2)
+        block.add_attdef("TAG", insert=(5,7), text="V1", height=1.5,
+                         dxfattribs={"rotation":15})
+        ref=doc.modelspace().add_blockref("Valve",(20,30), dxfattribs={
+            "rotation":90, "xscale":2, "yscale":2, "zscale":2})
+        ref.add_attrib("TAG", "V42", (14,34), dxfattribs={"height":3,"rotation":105})
+        doc.saveas(source)
+        def convert(*args):
+            run=subprocess.run([cli,"convert",*args], capture_output=True)
+            assert run.returncode==0, run.stdout
+        convert(source,native)
+        data=json.loads(native.read_bytes())
+        assert data["blocks"]["Valve"]["attributes"][0]["position"] == [5,7]
+        assert data["geometry"][0]["attributes"] == [{"tag":"TAG","value":"V42"}]
+        convert(native,target,"--version",version)
+        out=ezdxf.readfile(target)
+        audit=out.audit()
+        assert not audit.errors and not audit.fixes, (audit.errors,audit.fixes)
+        definition=out.blocks["Valve"].get_attdef("TAG")
+        assert definition.dxf.text=="V1" and definition.dxf.insert.isclose((5,7,0))
+        value=out.modelspace().query("INSERT").first.get_attrib("TAG")
+        assert value.dxf.text=="V42" and value.dxf.insert.isclose((14,34,0))
+        assert math.isclose(value.dxf.rotation,105) and value.dxf.height==3
+        again=root/"return.cad2d"
+        convert(target,again)
+        assert json.loads(again.read_bytes())["geometry"]==data["geometry"]
+        ref.get_attrib("TAG").dxf.insert=(100,35)
+        doc.saveas(source)
+        refused=root/"moved.cad2d"
+        result=subprocess.run([cli,"convert",source,refused],capture_output=True)
+        assert result.returncode==1 and not refused.exists()
+        assert json.loads(result.stdout)["error"]["code"]=="UNSUPPORTED_ENTITY"
+        print(version,"attribute placement, override and rejection of displaced labels verified")

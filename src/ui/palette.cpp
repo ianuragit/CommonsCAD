@@ -1,5 +1,7 @@
 #include "palette.h"
+#include "commands/drafting.h"
 #include "commands/symbols.h"
+#include "document/association.h"
 #include "render/paint.h"
 #include <QPlainTextEdit>
 #include <QtWidgets>
@@ -13,9 +15,10 @@ static QString label(QString id) {
     return id;
 }
 Palette::Palette(QWidget *parent, QString selected, QString current, int rev,
-                 std::function<Obj(Obj)> callback, QString initial, Obj layerData, QStringList ids)
+                 std::function<Obj(Obj)> callback, QString initial, Obj layerData, QStringList ids,
+                 const Document &model)
     : QDialog(parent), selection(selected), layer(current), revision(rev), activeLayer(layerData),
-      selectedIds(ids), run(std::move(callback)) {
+      document(model), selectedIds(ids), run(std::move(callback)) {
     setObjectName("palette");
     setWindowTitle(tr("Command palette"));
     resize(780, 510);
@@ -213,6 +216,178 @@ void Palette::populate() {
         fields->addRow(label(key), field);
         if (auto buddy = qobject_cast<QLabel *>(fields->labelForField(field)))
             buddy->setBuddy(field);
+    }
+    auto source = [this]() -> const Entity * {
+        auto id = findChild<QLineEdit *>("palette.entity");
+        return id ? byId(document.entities(), id->text().mid(1).toInt()) : nullptr;
+    };
+    if (id == "annotate.dimension.baseline" || id == "annotate.dimension.continued") {
+        auto combo = new QComboBox;
+        combo->setObjectName("palette.chain");
+        combo->setAccessibleName(tr("Dimension endpoints"));
+        auto vertex = findChild<QLineEdit *>("palette.vertex");
+        auto refresh = [=] {
+            QSignalBlocker guard(combo);
+            combo->clear();
+            combo->addItem(tr("Choose vertex pair…"));
+            auto e = source();
+            auto path = e ? std::get_if<Polyline>(&e->shape) : nullptr;
+            if (!path)
+                return;
+            auto format = [&](size_t i) {
+                auto p = path->vertices[i];
+                return QString("%1 (%2, %3)").arg(i).arg(p.x, 0, 'g', 10).arg(p.y, 0, 'g', 10);
+            };
+            for (size_t i = 1; i < path->vertices.size(); ++i)
+                combo->addItem(format(id.endsWith("baseline") ? 0 : i - 1) + " → " + format(i));
+            combo->setCurrentIndex(std::clamp(vertex->text().toInt(), 0, combo->count() - 1));
+        };
+        fields->addRow(tr("Dimension endpoints"), combo);
+        connect(findChild<QLineEdit *>("palette.entity"), &QLineEdit::textChanged, combo, refresh);
+        connect(vertex, &QLineEdit::textChanged, combo, refresh);
+        connect(combo, &QComboBox::activated, vertex, [=, this](int i) {
+            if (i > 0) {
+                vertex->setText(QString::number(i));
+                apply(true);
+            }
+        });
+        refresh();
+    }
+    if (props.contains("style")) {
+        auto style = findChild<QLineEdit *>("palette.style");
+        bool literal = id == "draw.text" || id == "draw.leader";
+        if (id == "modify.annotation") {
+            auto item = source();
+            if (auto a = item ? std::get_if<Annotation>(&item->shape) : nullptr) {
+                literal = a->literal();
+                style->setText(compact(presetStyle(*a)));
+            }
+        }
+        if (!document.drafting().presets.empty()) {
+            auto picker = new QComboBox;
+            picker->setAccessibleName(tr("Saved annotation styles"));
+            picker->setObjectName("palette.styles");
+            picker->addItem(tr("Choose saved style…"));
+            for (auto &[name, preset] : document.drafting().presets)
+                picker->addItem(QString::fromStdString(name), presetStyle(*preset));
+            fields->insertRow(0, tr("Saved styles"), picker);
+            connect(picker, &QComboBox::activated, this, [=, this](int index) {
+                if (index <= 0)
+                    return;
+                if (auto preset = findChild<QLineEdit *>("palette.preset")) {
+                    preset->setText(picker->itemText(index));
+                    style->clear();
+                } else {
+                    auto data = picker->itemData(index).toJsonObject();
+                    if (literal)
+                        for (auto k :
+                             {"precision", "alternate", "prefix", "suffix", "plus", "minus"})
+                            data.remove(k);
+                    style->setText(compact(data));
+                    if (id == "style.define")
+                        findChild<QLineEdit *>("palette.name")->setText(picker->itemText(index));
+                }
+                previewImage->hide();
+                feedback->clear();
+            });
+        }
+        auto editor = new QPushButton(tr("Edit style fields…"));
+        editor->setObjectName("palette.editStyle");
+        fields->addRow(tr("Presentation"), editor);
+        auto definition = props["style"].toObject();
+        connect(editor, &QPushButton::clicked, this, [=, this] {
+            auto parsed = QJsonDocument::fromJson(style->text().toUtf8());
+            if (!style->text().trimmed().isEmpty() && !parsed.isObject()) {
+                feedback->setText(
+                    tr("Fix the style object or clear it before opening the editor."));
+                return;
+            }
+            QDialog dialog(this);
+            dialog.setObjectName("style.editor");
+            dialog.setWindowTitle(tr("Annotation style"));
+            auto layout = new QVBoxLayout(&dialog);
+            layout->addWidget(new QLabel(
+                tr("Leave fields blank to inherit defaults. Lengths in mm, rotation in radians.")));
+            auto form = new QFormLayout;
+            layout->addLayout(form);
+            auto rules = definition["properties"].toObject();
+            QMap<QString, QWidget *> controls;
+            for (auto key : rules.keys()) {
+                if (literal && QStringList{"precision", "alternate", "plus", "minus", "prefix",
+                                           "suffix", "override"}
+                                   .contains(key))
+                    continue;
+                if (key == "override" && id == "style.define")
+                    continue;
+                auto val = parsed.object().value(key);
+                auto rule = rules[key].toObject();
+                QWidget *control;
+                if (rule.contains("enum") || rule["type"] == "boolean") {
+                    auto combo = new QComboBox;
+                    combo->addItem(tr("Inherit"));
+                    if (rule["type"] == "boolean") {
+                        combo->addItem(tr("Yes"), true);
+                        combo->addItem(tr("No"), false);
+                    } else
+                        for (auto option : rule["enum"].toArray())
+                            combo->addItem(option.toString(), option.toVariant());
+                    if (!val.isUndefined())
+                        combo->setCurrentIndex(combo->findData(val.toVariant()));
+                    control = combo;
+                } else {
+                    auto entry = new QLineEdit(
+                        val.isDouble() ? QString::number(val.toDouble(), 'g', 17) : val.toString());
+                    if (rule["type"] == "integer")
+                        entry->setPlaceholderText(tr("0 to 8"));
+                    if (key == "override")
+                        entry->setPlaceholderText(tr("Replaces measured text"));
+                    control = entry;
+                }
+                control->setObjectName("style." + key);
+                control->setAccessibleName(label(key));
+                controls.insert(key, control);
+                form->addRow(label(key), control);
+            }
+            auto warning = new QLabel;
+            warning->setTextFormat(Qt::PlainText);
+            layout->addWidget(warning);
+            auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+            layout->addWidget(buttons);
+            connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+            connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+                Obj data;
+                try {
+                    for (auto key : controls.keys()) {
+                        if (auto box = qobject_cast<QComboBox *>(controls[key])) {
+                            if (box->currentIndex() > 0)
+                                data[key] = QJsonValue::fromVariant(box->currentData());
+                            continue;
+                        }
+                        auto text = qobject_cast<QLineEdit *>(controls[key])->text();
+                        if (text.isEmpty())
+                            continue;
+                        if (rules[key].toObject()["type"] == "string")
+                            data[key] = text;
+                        else {
+                            bool ok;
+                            data[key] = text.toDouble(&ok);
+                            require(ok, key);
+                        }
+                    }
+                    validate(data, definition);
+                } catch (Failure f) {
+                    warning->setText(
+                        tr("Check %1. %2")
+                            .arg(f.field, error(f)["error"].toObject()["remedy"].toString()));
+                    return;
+                }
+                style->setText(compact(data));
+                previewImage->hide();
+                feedback->clear();
+                dialog.accept();
+            });
+            dialog.exec();
+        });
     }
     if (id == "block.define") {
         auto library = symbols();

@@ -15,6 +15,7 @@ class Palette : public QDialog {
     QString selection, layer;
     int revision;
     Obj activeLayer;
+    const Document &document;
     QStringList selectedIds;
     std::function<Obj(Obj)> run;
     void populate();
@@ -24,6 +25,7 @@ class Palette : public QDialog {
   public:
     void showPreview(const Document &model, const std::vector<Entity> &items);
     Palette(QWidget *parent, QString selected, QString layer, int revision,
-            std::function<Obj(Obj)> run, QString command, Obj layerData, QStringList ids);
+            std::function<Obj(Obj)> run, QString command, Obj layerData, QStringList ids,
+            const Document &model);
 };
 } // namespace cad

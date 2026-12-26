@@ -1868,3 +1868,74 @@ TEST_CASE("knot insertion splits rational geometry without disturbing either par
     CHECK((tail.at(tail.startAngle) - ellipse.at(6.5)).norm() < 1e-10);
     CHECK(std::abs(tail.sweep - 1.3) < 1e-12);
 }
+
+TEST_CASE("closed point offsets solve together with fixed anchors and atomic rollback") {
+    DocumentService d;
+    Session s{true, true};
+    auto batch = [&](Arr rows, QString mode = "commit") {
+        return d.call(s, "cad_batch",
+                      {{"doc", "d1"},
+                       {"api", 1},
+                       {"mode", mode},
+                       {"baseRev", d.model().revision()},
+                       {"requestId", uuid()},
+                       {"commands", rows}});
+    };
+    auto node = [](int x, int y) {
+        return Obj{{"command", "draw.point"}, {"args", Obj{{"position", Arr{x, y}}}}};
+    };
+    auto offset = [](int a, int b, Obj dimensions) {
+        return Obj{{"command", "constraint.link"},
+                   {"args", Obj{{"action", "set"},
+                                {"entity", identifier(a)},
+                                {"other", identifier(b)},
+                                {"kind", "offset"},
+                                {"dimensions", dimensions}}}};
+    };
+    auto fixed =
+        Obj{{"command", "constraint.set"},
+            {"args", Obj{{"action", "set"}, {"entity", "e1"}, {"kind", "fixed"}, {"value", 1}}}};
+    auto seed = batch({node(0, 0), node(5, 1), node(5, 4), node(0, 0)});
+    REQUIRE(seed["ok"].toBool());
+    Arr links{fixed, offset(2, 1, {{"length", 4}, {"distanceY", 0}}), offset(3, 2, {{"length", 3}}),
+              offset(1, 3, {{"length", 5}}), offset(4, 3, {{"distanceX", 2}, {"distanceY", 1}})};
+    auto original = d.native();
+    auto preview = batch(links, "preview");
+    INFO(compact(preview).constData());
+    REQUIRE(preview["ok"].toBool());
+    CHECK(d.native() == original);
+    auto result = batch(links);
+    REQUIRE(result["ok"].toBool());
+    auto p = [&](int id) { return std::get<Node>(d.model().entities()[id - 1].shape).position; };
+    CHECK(p(1).norm() == 0);
+    CHECK((p(2) - Point{4, 0}).norm() < 1e-7);
+    CHECK((p(3) - Point{4, 3}).norm() < 1e-7);
+    CHECK((p(4) - Point{6, 4}).norm() < 1e-7);
+    auto data =
+        d.call(s, "cad_query",
+               {{"api", 1}, {"doc", "d1"}, {"query", "component"}, {"ids", Arr{"e4"}}})["data"]
+            .toObject();
+    CHECK(data["status"] == "fully");
+    CHECK(data["cyclic"] == true);
+    CHECK(data["root"] == "e1");
+    auto good = d.native();
+    DocumentService copy;
+    REQUIRE(copy.load(good)["ok"].toBool());
+    CHECK(copy.native() == good);
+    auto dependent = offset(3, 2, {{"distanceX", 0}, {"distanceY", 3}});
+    CHECK(batch({dependent})["error"].toObject()["code"] == "REDUNDANT_CONSTRAINT");
+    CHECK(batch({offset(1, 3, {{"length", 6}}), dependent})["error"].toObject()["code"] ==
+          "CONSTRAINT_CONFLICT");
+    CHECK(d.native() == good);
+    CHECK(d.model().revision() == 2);
+    CHECK(d.call(s, "cad_history",
+                 {{"api", 1},
+                  {"doc", "d1"},
+                  {"action", "undo"},
+                  {"undoId", "u2"},
+                  {"baseRev", 2},
+                  {"mode", "commit"},
+                  {"requestId", uuid()}})["ok"]
+              .toBool());
+    CHECK(d.native() == original);
+}

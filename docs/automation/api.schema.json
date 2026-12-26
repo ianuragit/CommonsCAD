@@ -2875,7 +2875,7 @@
       "version": 1
     },
     "constraint.link": {
-      "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
+      "effect": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Independent point offsets may close a loop of up to 32 points. Start near the solution and on the positive side of angular rays. Remove needs the matching relation and dimensions.",
       "errors": [
         "INVALID_ARGUMENT",
         "MISSING_ARGUMENT",
@@ -3009,7 +3009,7 @@
         ],
         "type": "object"
       },
-      "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Choose independent values. Remove needs the matching relation and dimensions.",
+      "instructions": "Entity follows other. One incoming link per target. Coincident aligns anchors to the source line end or source anchor. Midpoint uses a source line. PointOn and external tangent require contact on the actual segment, circle or arc. Offset between points needs dimensions with length, signed distanceX, distanceY in mm or angle in radians from other to entity. Independent point offsets may close a loop of up to 32 points. Start near the solution and on the positive side of angular rays. Remove needs the matching relation and dimensions.",
       "name": "constraint.link",
       "native": false,
       "outputSchema": {

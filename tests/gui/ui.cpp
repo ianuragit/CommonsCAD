@@ -576,6 +576,60 @@ class Ui : public QObject {
         w.findChild<QAction *>("snap.grid")->trigger();
         pick(35, 37, 50, 20);
     }
+    void stylesAndChains() {
+        cad::Window w;
+        w.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&w));
+        auto line = w.findChild<QLineEdit *>("command.input");
+        for (auto value : {"PL", "0,0", "10,0", "20,10", "close"}) {
+            line->setText(value);
+            QTest::keyClick(line, Qt::Key_Return);
+        }
+        auto list = w.findChild<QListWidget *>("entities.list");
+        QCOMPARE(list->count(), 1);
+        QTimer::singleShot(0, &w, [&] {
+            auto panel = w.findChild<QDialog *>("palette");
+            QTimer::singleShot(3000, panel, &QDialog::reject);
+            QTimer::singleShot(0, panel, [&] {
+                auto editor = w.findChild<QDialog *>("style.editor");
+                QVERIFY(editor);
+                QTimer::singleShot(2000, editor, &QDialog::reject);
+                auto precision = editor->findChild<QLineEdit *>("style.precision");
+                auto ok = editor->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok);
+                precision->setText("20");
+                ok->click();
+                QVERIFY(editor->isVisible());
+                precision->setText("2");
+                editor->findChild<QLineEdit *>("style.plus")->setText("0.05");
+                ok->click();
+            });
+            panel->findChild<QPushButton *>("palette.editStyle")->click();
+            QVERIFY(panel->findChild<QLineEdit *>("palette.style")->text().contains("0.05"));
+            panel->findChild<QPushButton *>("palette.apply")->click();
+        });
+        w.findChild<QAction *>("style.define")->trigger();
+        list->setCurrentRow(0);
+        QTimer::singleShot(0, &w, [&] {
+            auto panel = w.findChild<QDialog *>("palette");
+            QTimer::singleShot(3000, panel, &QDialog::reject);
+            auto styles = panel->findChild<QComboBox *>("palette.styles");
+            QVERIFY(styles && styles->count() == 2);
+            styles->setCurrentIndex(1);
+            styles->activated(1);
+            auto pair = panel->findChild<QComboBox *>("palette.chain");
+            QVERIFY(pair && pair->count() == 3);
+            pair->setCurrentIndex(2);
+            pair->activated(2);
+            QCOMPARE(panel->findChild<QLineEdit *>("palette.vertex")->text(), "2");
+            QCOMPARE(list->count(), 1);
+            QVERIFY(!panel->findChild<QLabel *>("palette.preview")->pixmap().isNull());
+            panel->findChild<QPushButton *>("palette.apply")->click();
+        });
+        w.findChild<QAction *>("annotate.dimension.baseline")->trigger();
+        QCOMPARE(list->count(), 2);
+        w.findChild<QAction *>("history.undo")->trigger();
+        QCOMPARE(list->count(), 1);
+    }
     void palette() {
         cad::Window w;
         w.show();

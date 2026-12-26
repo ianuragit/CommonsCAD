@@ -745,7 +745,9 @@ static Obj buildCommands() {
         "source line end or source anchor. Midpoint uses a source line. PointOn and external "
         "tangent require contact on the actual segment, circle or arc. Offset between points needs "
         "dimensions with length, signed distanceX, distanceY in mm or angle in radians from other "
-        "to entity. Choose independent values. Remove needs the matching relation and dimensions.",
+        "to entity. Independent point offsets may close a loop of up to 32 points. Start near the "
+        "solution and on the positive side of angular rays. Remove needs the matching relation and "
+        "dimensions.",
         {{"other", target},
          {"kind", choice({"parallel", "perpendicular", "coincident", "equal", "concentric",
                           "midpoint", "pointOn", "tangent", "offset"})},

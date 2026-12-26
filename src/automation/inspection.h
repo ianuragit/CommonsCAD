@@ -112,7 +112,7 @@ inline Obj inspectDrawing(const Document &model, const Obj &q) {
     return out;
 }
 // Only committed, validated graphs are inspected. The link graph is a
-// directed forest with at most one incoming relation per entity. In source
+// directed forest after contracting any point loops validated for full row rank. In source
 // order its Jacobian is block triangular. Each accepted relation constrains
 // independent target coordinates after the local driver rank checks, so its
 // target rank adds to the total. Unilateral contact limits are not equations.
@@ -125,7 +125,7 @@ inline Obj inspectComponent(const Document &model, int seed) {
     }
     std::set<int> found;
     std::vector<int> pending{seed};
-    int variables = 0, drivers = 0, relations = 0, root = seed;
+    int variables = 0, drivers = 0, relations = 0, root = 0;
     while (!pending.empty()) {
         auto id = pending.back();
         pending.pop_back();
@@ -151,17 +151,30 @@ inline Obj inspectComponent(const Document &model, int seed) {
         auto &next = neighbors[id];
         pending.insert(pending.end(), next.begin(), next.end());
     }
+    // A loop has no source node. Report a stable representative and distinguish it from a root.
+    bool loop = !root;
+    if (loop) {
+        int id = seed;
+        for (size_t n = 0; n < found.size(); ++n)
+            id = links.at(id).source;
+        root = id;
+        for (int i = links.at(id).source; i != id; i = links.at(i).source)
+            root = std::min(root, i);
+    }
     int remaining = variables - drivers - relations;
     require(remaining >= 0, "component", "CONSTRAINT_CONFLICT");
     Arr members;
     for (int id : found)
         members.append(identifier(id));
-    return {{"root", identifier(root)},
-            {"ids", members},
-            {"variables", variables},
-            {"driverRank", drivers},
-            {"relationRank", relations},
-            {"degreesOfFreedom", remaining},
-            {"status", remaining ? "under" : "fully"}};
+    Obj result{{"root", identifier(root)},
+               {"ids", members},
+               {"variables", variables},
+               {"driverRank", drivers},
+               {"relationRank", relations},
+               {"degreesOfFreedom", remaining},
+               {"status", remaining ? "under" : "fully"}};
+    if (loop)
+        result["cyclic"] = true;
+    return result;
 }
 } // namespace cad

@@ -108,6 +108,49 @@ struct Reader {
             layers[name] = layerData({{name.toStdString(), state}}).value(name);
         }
     }
+    Obj attribute(double factor, const QString &layer) {
+        const bool definition = value == "ATTDEF";
+        next();
+        QMap<int, double> tags;
+        QString tag, content;
+        while (code != 0) {
+            if (code == 1 || code == 2) {
+                auto &text = code == 1 ? content : tag;
+                require(text.isEmpty() && value.isValidUtf8() && value.size() <= 255,
+                        "DXF attribute text");
+                text = QString::fromUtf8(value);
+                require(!text.contains("%%") && !text.contains("%<") && !text.contains(QChar(92)),
+                        "DXF attribute formatting", "UNSUPPORTED_ENTITY");
+            } else if (code == 8) {
+                require(value == "0" || QString::fromLatin1(value) == layer, "DXF attribute layer",
+                        "UNSUPPORTED_ENTITY");
+            } else if (code == 7) {
+                require(value.toByteArray().toUpper() == "STANDARD", "DXF attribute font",
+                        "UNSUPPORTED_ENTITY");
+            } else if (code == 10 || code == 20 || code == 40 || code == 50) {
+                require(!tags.contains(code), "DXF attribute property");
+                tags[code] = number(value);
+            } else if (code == 30 || code == 31 || code == 39 || code == 41 || code == 51 ||
+                       code == 60 || code == 67 || code == 70 || code == 71 || code == 72 ||
+                       code == 74 || code == 210 || code == 220 || code == 230) {
+                require(number(value) == (code == 230 || code == 41 ? 1 : 0),
+                        "DXF attribute orientation, flags or visibility", "UNSUPPORTED_ENTITY");
+            } else if (code == 101 || code == 280) {
+                require(code == 280 && number(value) == 0, "DXF extended attribute",
+                        "UNSUPPORTED_ENTITY");
+            }
+            next();
+        }
+        checkLayer(tag);
+        require(!tag.contains(' ') && tags.contains(10) && tags.contains(20) &&
+                    tags.value(40) > 0 && (!definition || !content.isEmpty()),
+                "DXF attribute");
+        return {{"tag", tag},
+                {"value", content},
+                {"position", Arr{tags[10] * factor, tags[20] * factor}},
+                {"height", tags[40] * factor},
+                {"rotation", tags.value(50) * fullTurn / 360}};
+    }
     Obj entity(double factor, Obj &layers) {
         auto type = value;
         require(supportedRecord(type), "DXF entity type", "UNSUPPORTED_ENTITY");
@@ -143,6 +186,9 @@ struct Reader {
                 layer = QString::fromLatin1(value);
                 checkLayer(layer);
                 require(value.isValidUtf8() && layer.toUtf8() == value, "DXF layer encoding");
+            } else if (type == "INSERT" && code == 43) {
+                // Z scale does not move a planar, zero-elevation definition.
+                require(number(value) > 0, "DXF insert Z scale", "UNSUPPORTED_ENTITY");
             } else if (code == 67 || code == 30 || code == 31 || code == 38 || code == 39 ||
                        code == 210 || code == 220 || code == 230 || code == 43 || code == 60 ||
                        ((type == "LWPOLYLINE" || type == "POLYLINE") &&
@@ -212,14 +258,27 @@ struct Reader {
         }
         if (type == "INSERT") {
             auto scale = tags.value(41, 1);
-            require(scale > 0 && tags.value(42, 1) == scale && tags.value(66) == 0 &&
-                        tags.value(70, 1) == 1 && tags.value(71, 1) == 1,
+            require(scale > 0 && tags.value(42, 1) == scale &&
+                        (tags.value(66) == 0 || tags.value(66) == 1) && tags.value(70, 1) == 1 &&
+                        tags.value(71, 1) == 1,
                     "insert array, attributes or scale", "UNSUPPORTED_ENTITY");
             item["type"] = "block";
             item["name"] = label;
             item["position"] = xy(xyAt(10));
             item["angle"] = tags.value(50) * fullTurn / 360;
             item["scale"] = scale;
+            if (tags.value(66) == 1) {
+                Arr attached;
+                while (code == 0 && value == "ATTRIB") {
+                    require(attached.size() < 32, "DXF attributes", "RESOURCE_LIMIT");
+                    attached.append(attribute(factor, layer));
+                }
+                require(!attached.isEmpty(), "DXF ATTRIB");
+                expect(0, "SEQEND");
+                while (code != 0)
+                    next();
+                item["attached"] = attached;
+            }
         } else if (multi) {
             label.replace("\\P", "\n");
             require(finalText && !label.contains("%%") && !label.contains("\\") &&
@@ -333,8 +392,9 @@ Obj dxfUnsupported(const QByteArray &source) {
             r.next();
             while (r.code || r.value != "ENDSEC") {
                 if (r.code || (section != "ENTITIES" && section != "BLOCKS") ||
-                    supportedRecord(r.value) || r.value == "VERTEX" || r.value == "SEQEND" ||
-                    r.value == "BLOCK" || r.value == "ENDBLK") {
+                    supportedRecord(r.value) || r.value == "ATTDEF" || r.value == "ATTRIB" ||
+                    r.value == "VERTEX" || r.value == "SEQEND" || r.value == "BLOCK" ||
+                    r.value == "ENDBLK") {
                     r.next();
                     continue;
                 }
@@ -410,8 +470,9 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
                         name = QString::fromLatin1(r.value);
                     }
                     if (r.code == 70 || r.code == 30)
-                        require(Reader::number(r.value) == 0, "external or non-planar block",
-                                "UNSUPPORTED_ENTITY");
+                        require(Reader::number(r.value) == 0 ||
+                                    (r.code == 70 && Reader::number(r.value) == 2),
+                                "external or non-planar block", "UNSUPPORTED_ENTITY");
                     if (r.code == 10 || r.code == 20) {
                         require(!base.contains(r.code), "base");
                         base[r.code] = Reader::number(r.value) * factor;
@@ -421,9 +482,14 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
                 const auto key = name.toUpper();
                 bool space = key == "*MODEL_SPACE" || key == "*PAPER_SPACE" ||
                              key == "$MODEL_SPACE" || key == "$PAPER_SPACE";
-                Arr parts;
+                Arr parts, attributes;
                 while (r.code == 0 && r.value != "ENDBLK") {
                     require(!space && parts.size() < 256, "block content", "UNSUPPORTED_ENTITY");
+                    if (r.value == "ATTDEF") {
+                        require(attributes.size() < 32, "DXF ATTDEF", "RESOURCE_LIMIT");
+                        attributes.append(r.attribute(factor, "0"));
+                        continue;
+                    }
                     auto part = r.entity(factor, layers);
                     require(part.take("layer") == "0", "block layer", "UNSUPPORTED_ENTITY");
                     parts.append(part);
@@ -435,7 +501,10 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
                     checkLayer(name);
                     require(base.size() == 2 && !blocks.contains(name) && blocks.size() < 128,
                             "block definition");
-                    blocks[name] = Obj{{"base", Arr{base[10], base[20]}}, {"members", parts}};
+                    Obj def{{"base", Arr{base[10], base[20]}}, {"members", parts}};
+                    if (!attributes.empty())
+                        def["attributes"] = attributes;
+                    blocks[name] = def;
                 }
             }
         } else if (section == "ENTITIES") {
@@ -476,6 +545,54 @@ Obj parseDxf(const QByteArray &source, Obj blank, const QString &inputUnits) {
         r.expect(0, "ENDSEC");
     }
     require(found && r.code == 0 && r.value == "EOF" && r.input.trimmed().empty(), "DXF end");
+    // INSERT holds world-space text while ATTDEF is in the block's local
+    // coordinates. A moved or restyled instance cannot be expressed as a
+    // value override. Reject it before publishing any part of the drawing.
+    auto resolve = [&](Arr items) {
+        for (qsizetype i = 0; i < items.size(); ++i) {
+            auto item = items[i].toObject();
+            if (item["type"] != "block")
+                continue;
+            auto def = blocks.value(item["name"].toString()).toObject();
+            auto fields = def.value("attributes").toArray();
+            auto actual = item.take("attached").toArray();
+            require(actual.size() == fields.size(), "DXF attribute count", "UNSUPPORTED_ENTITY");
+            if (fields.empty())
+                continue;
+            Arr values;
+            QSet<QString> seen;
+            auto scale = item["scale"].toDouble(), angle = item["angle"].toDouble();
+            for (auto row : actual) {
+                auto attr = row.toObject();
+                auto key = attr["tag"].toString();
+                auto match = std::find_if(fields.constBegin(), fields.constEnd(),
+                                          [&](Value v) { return v.toObject()["tag"] == key; });
+                require(match != fields.constEnd() && !seen.contains(key), "DXF attribute tag");
+                seen.insert(key);
+                auto spec = (*match).toObject();
+                auto pos = point(item["position"]) +
+                           rotated((point(spec["position"]) - point(def["base"])) * scale, angle);
+                auto rot = spec["rotation"].toDouble() + angle - attr["rotation"].toDouble();
+                require((pos - point(attr["position"])).norm() <= tolerance(pos) &&
+                            std::abs(spec["height"].toDouble() * scale -
+                                     attr["height"].toDouble()) < 1e-7 &&
+                            std::abs(std::remainder(rot, fullTurn)) < 1e-9,
+                        "DXF moved or restyled attribute", "UNSUPPORTED_ENTITY");
+                if (attr["value"] != spec["value"])
+                    values.append(Obj{{"tag", key}, {"value", attr["value"]}});
+            }
+            if (!values.empty())
+                item["attributes"] = values;
+            items[i] = item;
+        }
+        return items;
+    };
+    for (auto name : blocks.keys()) {
+        auto def = blocks[name].toObject();
+        def["members"] = resolve(def["members"].toArray());
+        blocks[name] = def;
+    }
+    geometry = resolve(geometry);
     blank.remove("drafting");
     blank["blocks"] = blocks;
     blank["layers"] = layers;
@@ -600,6 +717,27 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
     }
     put(0, "ENDTAB");
     put(0, "ENDSEC");
+    auto writeAttribute = [&](const std::string &tag, const Annotation &a, bool definition) {
+        auto key = QByteArray::fromStdString(tag), text = QByteArray::fromStdString(a.text);
+        auto valid = [&](const QByteArray &data) {
+            return !data.isEmpty() && data.size() <= 255 && !data.contains("%%") &&
+                   !data.contains("%<") && !data.contains(char(92)) &&
+                   std::all_of(data.begin(), data.end(), [&](unsigned char c) {
+                       return c >= 32 && (version == 2013 || c < 127);
+                   });
+        };
+        check(valid(key) && !key.contains(' ') && valid(text), QString::fromStdString(tag),
+              "attributeText");
+        pair(10, a.position);
+        number(40, a.height);
+        put(1, text);
+        number(50, a.rotation * 360 / fullTurn);
+        put(100, definition ? "AcDbAttributeDefinition" : "AcDbAttribute");
+        if (definition)
+            put(3, key);
+        put(2, key);
+        number(70, 0);
+    };
     auto writeEntity = [&](const Entity &e) {
         check(e.drivers.empty(), identifier(e.id), "drivingDimensions");
         auto begin = [&](QByteArray name, QByteArray subclass) {
@@ -633,12 +771,38 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
                 number(30, 0);
             }
         } else if (auto b = std::get_if<Block>(&e.shape)) {
+            const auto &def = *document.drafting().blocks.at(b->name);
+            int owner = handle;
             begin("INSERT", "AcDbBlockReference");
+            if (!def.attributes.empty())
+                number(66, 1);
             put(2, QByteArray::fromStdString(b->name));
             pair(10, b->position);
             number(41, b->scale);
             number(42, b->scale);
             number(50, b->angle * 360 / fullTurn);
+            if (!def.attributes.empty()) {
+                auto child = [&](QByteArray type) {
+                    put(0, type);
+                    put(5, QByteArray::number(handle++, 16).toUpper());
+                    put(330, QByteArray::number(owner, 16).toUpper());
+                    put(100, "AcDbEntity");
+                    put(8, QByteArray::fromStdString(e.layer));
+                };
+                for (auto &[tag, field] : def.attributes) {
+                    auto attr = field;
+                    attr.position =
+                        b->position + rotated((attr.position - def.base) * b->scale, b->angle);
+                    attr.height *= b->scale;
+                    attr.rotation = positiveAngle(attr.rotation + b->angle);
+                    if (b->attributes.contains(tag))
+                        attr.text = b->attributes.at(tag);
+                    child("ATTRIB");
+                    put(100, "AcDbText");
+                    writeAttribute(tag, attr, false);
+                }
+                child("SEQEND");
+            }
         } else if (auto a = std::get_if<Annotation>(&e.shape); a && a->type == "text") {
             auto data = annotationData(*a);
             auto style = data["style"].toObject();
@@ -746,7 +910,7 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
             auto key = original.toUpper();
             check(!blockNames.contains(key), original, "duplicateBlockName");
             blockNames.insert(key);
-            check(definition->attributes.empty(), original, "blockAttributes");
+
             auto label = QByteArray::fromStdString(name);
             check(std::all_of(label.begin(), label.end(),
                               [](unsigned char c) {
@@ -763,11 +927,19 @@ QByteArray writeDxf(const Document &document, int version, Obj *losses) {
             };
             marker("BLOCK", "AcDbBlockBegin");
             put(2, label);
-            number(70, 0);
+            number(70, definition->attributes.empty() ? 0 : 2);
             pair(10, definition->base);
             put(3, label);
             for (auto &member : definition->members)
                 writeEntity({0, member});
+            QSet<QString> tags;
+            for (auto &[tag, field] : definition->attributes) {
+                auto key = QString::fromStdString(tag).toUpper();
+                check(!tags.contains(key), original, "duplicateAttribute");
+                tags.insert(key);
+                marker("ATTDEF", "AcDbText");
+                writeAttribute(tag, field, true);
+            }
             marker("ENDBLK", "AcDbBlockEnd");
         }
         put(0, "ENDSEC");
