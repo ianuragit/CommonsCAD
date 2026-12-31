@@ -1,0 +1,38 @@
+name: Build
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+  workflow_dispatch:
+env:
+  PYTHONUTF8: "1"
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, target: windows-x64, kit: win64_msvc2022_64}
+          - {os: macos-15, target: macos-arm64, kit: clang_64}
+          - {os: macos-15-intel, target: macos-x64, kit: clang_64}
+    uses: ./.github/workflows/platform.yml
+    with:
+      os: ${{ matrix.os }}
+      kit: ${{ matrix.kit }}
+      target: ${{ matrix.target }}
+  sanitizer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with: {persist-credentials: false}
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06
+        with: {version: '6.8.2'}
+      - run: pipx run --spec clang-format==19.1.7 clang-format --dry-run -Werror $(git ls-files '*.cpp' '*.h')
+      - run: cmake --preset sanitize && cmake --build --preset sanitize --parallel 3
+      - run: python3 scripts/ci_check.py ctest --preset sanitize

@@ -1,0 +1,86 @@
+{
+  "api": 1,
+  "doc": "d1",
+  "requestId": "plan",
+  "baseRev": 0,
+  "mode": "commit",
+  "commands": [
+    {
+      "command": "draw.rectangle",
+      "args": {
+        "min": [
+          0,
+          0
+        ],
+        "max": [
+          6000,
+          4000
+        ]
+      }
+    },
+    {
+      "command": "block.define",
+      "args": {
+        "name": "Door",
+        "base": [
+          0,
+          0
+        ],
+        "members": [
+          {
+            "type": "line",
+            "start": [
+              0,
+              0
+            ],
+            "end": [
+              0,
+              900
+            ]
+          },
+          {
+            "type": "arc",
+            "center": [
+              0,
+              0
+            ],
+            "radius": 900,
+            "startAngle": 0,
+            "sweep": 1.5707963267948966
+          }
+        ]
+      }
+    },
+    {
+      "command": "draw.block",
+      "args": {
+        "name": "Door",
+        "position": [
+          200,
+          0
+        ],
+        "angle": 0,
+        "scale": 1
+      }
+    },
+    {
+      "command": "draw.block",
+      "args": {
+        "name": "Door",
+        "position": [
+          5800,
+          4000
+        ],
+        "angle": 3.141592653589793,
+        "scale": 1
+      }
+    },
+    {
+      "command": "block.rename",
+      "args": {
+        "name": "Door",
+        "destination": "Door900"
+      }
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "api": 1,
+  "doc": "d1",
+  "requestId": "bracket",
+  "baseRev": 0,
+  "mode": "commit",
+  "commands": [
+    {
+      "command": "draw.polyline",
+      "args": {
+        "vertices": [
+          [
+            0,
+            0
+          ],
+          [
+            100,
+            0
+          ],
+          [
+            100,
+            20
+          ],
+          [
+            20,
+            20
+          ],
+          [
+            20,
+            80
+          ],
+          [
+            0,
+            80
+          ]
+        ],
+        "bulges": [],
+        "closed": true
+      }
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          10,
+          70
+        ],
+        "radius": 4
+      }
+    },
+    {
+      "command": "draw.circle",
+      "args": {
+        "center": [
+          90,
+          10
+        ],
+        "radius": 4
+      }
+    }
+  ]
+}
